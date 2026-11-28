@@ -39,6 +39,7 @@ export class FakeMap {
   fitted: unknown[] = []
   removed = false
   zoom = 5
+  private _loaded = false
   private handlers = new Map<string, Handler[]>()
 
   constructor(readonly options: Record<string, unknown>) {
@@ -61,6 +62,7 @@ export class FakeMap {
 
   /** The style has loaded, or the user did something: "load", "click:host", "click:clusters". */
   fire(key: string, features: Feature[] = []): void {
+    if (key === 'load') this._loaded = true
     for (const handler of this.handlers.get(key) ?? []) handler({ features })
   }
 
@@ -92,10 +94,14 @@ export class FakeMap {
     this.fitted.push(box)
   }
 
+  loaded(): boolean {
+    return this._loaded
+  }
+
   remove(): void {
     this.removed = true
   }
 }
 
 /** What `vi.mock('maplibre-gl', ...)` returns. */
-export const fakeMapLibre = { Map: FakeMap, NavigationControl: class {} }
+export const fakeMapLibre = { Map: FakeMap, NavigationControl: class {}, setWorkerUrl: () => {} }

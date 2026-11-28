@@ -1,0 +1,101 @@
+{
+    // Frontend debug configurations. The backend services run in Docker
+    // (compose.dev.yaml); the frontend runs on the host under Vite with HMR.
+    //
+    // Quick start — use the compound "dev: frontend":
+    //   1. It brings up the backend containers (compose.dev.yaml, backend only).
+    //   2. Starts Vite's dev server on http://localhost:5173.
+    //   3. Opens the browser with the debugger attached.
+    //   Set breakpoints in .vue and .ts files; they hit because Vite serves
+    //   source maps that VS Code resolves through the webRoot mapping below.
+    //
+    // If the backend is already running, use "frontend: Chrome" or
+    // "frontend: Firefox" alone — it starts Vite and opens the browser.
+    //
+    // Firefox: install the "Firefox Debugger" extension (firefox-devtools.vscode-firefox-debug).
+    // about:config → devtools.debugger.remote-enabled = true for attach mode.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "frontend: Chrome",
+            "type": "chrome",
+            "request": "launch",
+            "url": "http://localhost:5173",
+            "webRoot": "${workspaceFolder}/src",
+            "sourceMapPathOverrides": {
+                "webpack:///src/*": "${webRoot}/*",
+                "webpack:///./src/*": "${webRoot}/*"
+            },
+            "preLaunchTask": "vite: dev server",
+            "skipFiles": [
+                "<node_internals>/**",
+                "${workspaceFolder}/node_modules/**"
+            ]
+        },
+        {
+            // Attach to a Chrome instance that is already running with
+            // --remote-debugging-port=9222. Useful when you have Chrome open
+            // from a previous session and just want to reconnect the debugger.
+            "name": "frontend: attach to Chrome",
+            "type": "chrome",
+            "request": "attach",
+            "port": 9222,
+            "url": "http://localhost:5173",
+            "webRoot": "${workspaceFolder}/src",
+            "sourceMapPathOverrides": {
+                "webpack:///src/*": "${webRoot}/*",
+                "webpack:///./src/*": "${webRoot}/*"
+            },
+            "skipFiles": [
+                "<node_internals>/**",
+                "${workspaceFolder}/node_modules/**"
+            ]
+        },
+        {
+            // Requires the "Firefox Debugger" extension
+            // (firefox-devtools.vscode-firefox-debug).
+            "name": "frontend: Firefox",
+            "type": "firefox",
+            "request": "launch",
+            "url": "http://localhost:5173",
+            "webRoot": "${workspaceFolder}/src",
+            "preLaunchTask": "vite: dev server",
+            "skipFiles": [
+                "${workspaceFolder}/node_modules/**"
+            ]
+        },
+        {
+            // Attach to Firefox running with remote debugging enabled:
+            //   firefox --start-debugger-server 6000 -url http://localhost:5173
+            "name": "frontend: attach to Firefox",
+            "type": "firefox",
+            "request": "attach",
+            "port": 6000,
+            "url": "http://localhost:5173",
+            "webRoot": "${workspaceFolder}/src",
+            "skipFiles": [
+                "${workspaceFolder}/node_modules/**"
+            ]
+        }
+    ],
+    "compounds": [
+        {
+            // End-to-end: brings up the backend containers, starts Vite, and
+            // opens Chrome with the debugger. Stopping the session closes Chrome
+            // and terminates Vite; the backend containers keep running
+            // (task "dev stack: down" stops them).
+            "name": "dev: frontend (Chrome)",
+            "configurations": ["frontend: Chrome"],
+            "preLaunchTask": "dev stack: up (backend only)",
+            "stopAll": true
+        },
+        {
+            // Same as above but opens Firefox instead of Chrome.
+            // Requires the "Firefox Debugger" extension.
+            "name": "dev: frontend (Firefox)",
+            "configurations": ["frontend: Firefox"],
+            "preLaunchTask": "dev stack: up (backend only)",
+            "stopAll": true
+        }
+    ]
+}

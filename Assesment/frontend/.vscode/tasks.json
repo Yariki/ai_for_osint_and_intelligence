@@ -1,0 +1,60 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            // Starts Vite's dev server on http://localhost:5173, proxying /api
+            // to the containerised API (http://localhost:8000, exposed by
+            // compose.dev.yaml). The task is marked ready once Vite prints its
+            // local URL, so the Chrome debugger launches only after the server
+            // is listening.
+            //
+            // The dev stack must already be up:
+            //   docker compose -f deploy/compose.dev.yaml up -d --build --wait
+            "label": "vite: dev server",
+            "type": "shell",
+            "command": "npm run dev",
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "vite",
+                "pattern": { "regexp": "^__never_matches__$" },
+                "background": {
+                    "activeOnStart": true,
+                    "beginsPattern": "VITE",
+                    "endsPattern": "Local:.*http"
+                }
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            }
+        },
+        {
+            // Starts the backend containers the frontend needs (compose.dev.yaml
+            // without the frontend service) and then the Vite dev server on the
+            // host. Use the compound "dev: frontend" to do both in one step.
+            "label": "dev stack: up (backend only)",
+            "type": "shell",
+            "options": { "cwd": "${workspaceFolder}/.." },
+            "command": "docker compose -f deploy/compose.dev.yaml up -d --build --wait postgres rabbitmq migrate api orchestrator scanner scanner-netinit",
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            }
+        },
+        {
+            "label": "dev stack: down",
+            "type": "shell",
+            "options": { "cwd": "${workspaceFolder}/.." },
+            "command": "docker compose -f deploy/compose.dev.yaml down",
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            }
+        }
+    ]
+}

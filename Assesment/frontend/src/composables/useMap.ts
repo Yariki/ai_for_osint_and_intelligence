@@ -7,6 +7,7 @@
 
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson'
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 
 import type { Schemas } from '../api/client'
 import type { MapPoint } from '../stores/workspace'
@@ -261,7 +262,10 @@ export function useMap(handlers: MapHandlers) {
 
   /** Create the map in the container, with the configured tile source and no other. */
   async function mount(container: HTMLElement, tiles: Tiles): Promise<void> {
-    const { Map, NavigationControl } = await import('maplibre-gl')
+    const { Map, NavigationControl, setWorkerUrl } = await import('maplibre-gl')
+    // MapLibre 6 ships its worker separately. Let Vite serve/bundle it instead
+    // of resolving it relative to the relocated MapLibre dependency bundle.
+    setWorkerUrl(workerUrl)
     const created = new Map({
       container,
       maxZoom: MAX_ZOOM,
@@ -281,9 +285,10 @@ export function useMap(handlers: MapHandlers) {
       },
     })
     map = created
-    created.addControl(new NavigationControl({ showCompass: false }))
+    created.addControl(new NavigationControl({ showCompass: true }))
 
-    created.on('load', () => {
+    function addSourcesAndLayers() {
+      if (loaded) return
       created.addSource('accuracy', { type: 'geojson', data: EMPTY })
       created.addLayer({
         id: 'accuracy',
@@ -314,6 +319,7 @@ export function useMap(handlers: MapHandlers) {
         clusterRadius: 40,
         // Above the map's own limit: hosts on one coordinate stay one cluster at every zoom.
         clusterMaxZoom: MAX_ZOOM + 4,
+        maxzoom: MAX_ZOOM + 5,
       })
       created.addLayer({
         id: 'clusters',
@@ -363,9 +369,13 @@ export function useMap(handlers: MapHandlers) {
         },
       })
       loaded = true
+      hostSource()?.setData(toFeatures(pending))
       showPath(pendingPath)
       fit(pending)
-    })
+    }
+
+    created.on('load', addSourcesAndLayers)
+    if (created.loaded()) addSourcesAndLayers()
 
     created.on('click', 'host', (event) => {
       const feature = event.features?.[0]

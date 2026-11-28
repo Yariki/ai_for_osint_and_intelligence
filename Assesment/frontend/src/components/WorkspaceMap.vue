@@ -41,11 +41,12 @@ watch(container, async (element) => {
   map.setPoints(workspace.located)
 })
 
-// Live: the points follow the store, as the table rows do.
+// Live: the points follow the store, as the table rows do. `immediate` ensures
+// the map receives the initial data even when it was loaded before the map mounted.
 watch(
   () => workspace.located,
   (points) => map.setPoints(points),
-  { deep: true },
+  { deep: true, immediate: true },
 )
 // Another scan, or the whole project: look at its hosts.
 watch([() => workspace.scan?.id, () => workspace.projectView], () => map.refit())
