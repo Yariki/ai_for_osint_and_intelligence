@@ -5,7 +5,7 @@
 
 import { computed, ref, watch } from 'vue'
 
-import { typeBackground } from '../deviceTypes'
+import { typeBackground, typeLabel } from '../deviceTypes'
 import { useTraceroutesStore } from '../stores/traceroutes'
 import { useWorkspaceStore } from '../stores/workspace'
 import ClassificationCard from './ClassificationCard.vue'
@@ -106,147 +106,275 @@ const versions = computed(() =>
 <template>
   <v-card
     v-if="workspace.selected"
-    :title="workspace.selected.address"
     class="host-detail"
     :style="{ backgroundColor: typeBackground(workspace.selected.effective_type) }"
     data-test="host-detail"
   >
+    <template #title>
+      <h2 class="host-detail__address">{{ workspace.selected.address }}</h2>
+    </template>
+    <template #subtitle>{{ typeLabel(workspace.selected.effective_type) }}</template>
     <template #append>
       <v-btn variant="text" size="small" @click="workspace.select(null)">Close</v-btn>
     </template>
-    <v-card-text>
-      <h3 class="text-subtitle-2">Reachability evidence</h3>
-      <p v-if="workspace.selected.evidence.length === 0">The host did not answer.</p>
-      <v-table v-else density="compact" class="mb-4">
-        <thead>
-          <tr>
-            <th>Probe</th>
-            <th>Reply received</th>
-            <th>Round trip</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in workspace.selected.evidence" :key="item.probe" data-test="evidence">
-            <td>{{ item.probe }}</td>
-            <td>{{ new Date(item.at).toLocaleString() }}</td>
-            <td>{{ item.rtt_ms.toFixed(1) }} ms</td>
-          </tr>
-        </tbody>
-      </v-table>
+    <v-defaults-provider :defaults="{ VTable: { striped: 'even' } }">
+      <v-card-text class="host-detail__sections">
+        <section class="host-detail__section">
+          <h3 class="host-detail__heading">
+            <v-icon icon="mdi-access-point-network" size="20" aria-hidden="true" />
+            Reachability evidence
+          </h3>
+          <p v-if="workspace.selected.evidence.length === 0">The host did not answer.</p>
+          <v-table v-else density="compact">
+            <thead>
+              <tr>
+                <th>Probe</th>
+                <th>Reply received</th>
+                <th>Round trip</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in workspace.selected.evidence" :key="item.probe" data-test="evidence">
+                <td>{{ item.probe }}</td>
+                <td>{{ new Date(item.at).toLocaleString() }}</td>
+                <td>{{ item.rtt_ms.toFixed(1) }} ms</td>
+              </tr>
+            </tbody>
+          </v-table>
+        </section>
 
-      <h3 class="text-subtitle-2">Open ports</h3>
-      <p v-if="workspace.selected.open_ports.length === 0">No open port was found.</p>
-      <template v-else>
-        <v-table density="compact">
-          <thead>
-            <tr>
-              <th>Port</th>
-              <th>Nominal service</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in workspace.selected.open_ports" :key="item.port" data-test="port">
-              <td>{{ item.port }}/tcp</td>
-              <td>{{ item.nominal_service ?? '—' }}</td>
-            </tr>
-          </tbody>
-        </v-table>
-        <p class="text-caption mb-4" data-test="nominal-note">
-          The service name is the IANA assignment of the port number. It is nominal: no service
-          was identified on the host.
-        </p>
-      </template>
-
-      <p class="mb-4" data-test="counts">
-        Closed ports: {{ workspace.selected.closed_count }}. Filtered ports (no answer):
-        {{ workspace.selected.filtered_count }}.
-      </p>
-
-      <h3 class="text-subtitle-2">Registration and location</h3>
-      <p v-if="!workspace.selected.enrichment" class="mb-4" data-test="enrichment-none">
-        Nothing was looked up for this host: it did not answer, or its scan is still running.
-      </p>
-      <template v-else>
-        <v-table density="compact">
-          <tbody>
-            <tr v-for="row in enrichment" :key="row.field" :data-test="`enrichment-${row.field}`">
-              <th scope="row" class="text-left" style="width: 45%">{{ row.label }}</th>
-              <td :class="{ 'text-medium-emphasis font-italic': row.value === UNAVAILABLE }">
-                {{ row.value }}
-              </td>
-            </tr>
-          </tbody>
-        </v-table>
-        <p class="text-caption mt-1" data-test="location-note">
-          The location is approximate: it is the centre of an area with the radius shown, not the
-          place of the host.
-          <template v-if="workspace.selected.enrichment.unavailable.length">
-            "unavailable" means the dataset for the field was missing or out of date when the
-            snapshot was made; enrichment can be run again from the list of scans.
+        <section class="host-detail__section">
+          <h3 class="host-detail__heading">
+            <v-icon icon="mdi-ethernet" size="20" aria-hidden="true" />
+            Open ports
+          </h3>
+          <p v-if="workspace.selected.open_ports.length === 0">No open port was found.</p>
+          <template v-else>
+            <v-table density="compact">
+              <thead>
+                <tr>
+                  <th>Port</th>
+                  <th>Nominal service</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in workspace.selected.open_ports" :key="item.port" data-test="port">
+                  <td>{{ item.port }}/tcp</td>
+                  <td>{{ item.nominal_service ?? '—' }}</td>
+                </tr>
+              </tbody>
+            </v-table>
+            <p class="text-caption mt-2" data-test="nominal-note">
+              The service name is the IANA assignment of the port number. It is nominal: no service
+              was identified on the host.
+            </p>
           </template>
-        </p>
-        <p class="text-caption mb-4" data-test="dataset-versions">
-          Snapshot {{ workspace.selected.enrichment.run }}, made
-          {{ new Date(workspace.selected.enrichment.created_at).toLocaleString() }}. Datasets:
-          <template v-if="versions.length === 0">none.</template>
-          <template v-for="([name, version], index) in versions" :key="name">
-            {{ index ? ', ' : '' }}{{ name }} {{ version }}
+
+          <p class="host-detail__counts" data-test="counts">
+            Closed ports: {{ workspace.selected.closed_count }}. Filtered ports (no answer):
+            {{ workspace.selected.filtered_count }}.
+          </p>
+        </section>
+
+        <section class="host-detail__section">
+          <h3 class="host-detail__heading">
+            <v-icon icon="mdi-map-marker-outline" size="20" aria-hidden="true" />
+            Registration and location
+          </h3>
+          <p v-if="!workspace.selected.enrichment" data-test="enrichment-none">
+            Nothing was looked up for this host: it did not answer, or its scan is still running.
+          </p>
+          <template v-else>
+            <v-table density="compact">
+              <tbody>
+                <tr v-for="row in enrichment" :key="row.field" :data-test="`enrichment-${row.field}`">
+                  <th scope="row" class="text-left" style="width: 45%">{{ row.label }}</th>
+                  <td :class="{ 'text-medium-emphasis font-italic': row.value === UNAVAILABLE }">
+                    {{ row.value }}
+                  </td>
+                </tr>
+              </tbody>
+            </v-table>
+            <p class="text-caption mt-2" data-test="location-note">
+              The location is approximate: it is the centre of an area with the radius shown, not the
+              place of the host.
+              <template v-if="workspace.selected.enrichment.unavailable.length">
+                "unavailable" means the dataset for the field was missing or out of date when the
+                snapshot was made; enrichment can be run again from the list of scans.
+              </template>
+            </p>
+            <p class="text-caption mt-2" data-test="dataset-versions">
+              Snapshot {{ workspace.selected.enrichment.run }}, made
+              {{ new Date(workspace.selected.enrichment.created_at).toLocaleString() }}. Datasets:
+              <template v-if="versions.length === 0">none.</template>
+              <template v-for="([name, version], index) in versions" :key="name">
+                {{ index ? ', ' : '' }}{{ name }} {{ version }}
+              </template>
+            </p>
           </template>
-        </p>
-      </template>
+        </section>
 
-      <h3 class="text-subtitle-2">Reverse DNS</h3>
-      <p class="mb-4" data-test="reverse-dns">
-        <template v-if="workspace.selected.reverse_dns.names.length">
-          {{ workspace.selected.reverse_dns.names.join(', ') }}
-        </template>
-        <template v-else-if="workspace.selected.reverse_dns.status">
-          {{ PTR_STATUS[workspace.selected.reverse_dns.status] ?? 'No name.' }}
-        </template>
-        <template v-else>Not looked up.</template>
-      </p>
+        <section class="host-detail__section">
+          <h3 class="host-detail__heading">
+            <v-icon icon="mdi-dns-outline" size="20" aria-hidden="true" />
+            Reverse DNS
+          </h3>
+          <p class="host-detail__dns" data-test="reverse-dns">
+            <template v-if="workspace.selected.reverse_dns.names.length">
+              {{ workspace.selected.reverse_dns.names.join(', ') }}
+            </template>
+            <template v-else-if="workspace.selected.reverse_dns.status">
+              {{ PTR_STATUS[workspace.selected.reverse_dns.status] ?? 'No name.' }}
+            </template>
+            <template v-else>Not looked up.</template>
+          </p>
+        </section>
 
-      <h3 class="text-subtitle-2">Device type</h3>
-      <ClassificationCard />
+        <section class="host-detail__section">
+          <h3 class="host-detail__heading">
+            <v-icon icon="mdi-devices" size="20" aria-hidden="true" />
+            Device type
+          </h3>
+          <ClassificationCard />
+        </section>
 
-      <h3 class="text-subtitle-2">Tags and notes</h3>
-      <HostAnnotations />
+        <section class="host-detail__section">
+          <h3 class="host-detail__heading">
+            <v-icon icon="mdi-note-text-outline" size="20" aria-hidden="true" />
+            Tags and notes
+          </h3>
+          <HostAnnotations />
+        </section>
 
-      <div class="d-flex align-center mt-4">
-        <h3 class="text-subtitle-2">Traceroutes</h3>
-        <v-spacer />
-        <v-btn
-          v-if="workspace.projectId !== null"
-          size="small"
-          variant="tonal"
-          data-test="traceroute-open"
-          @click="tracing = true"
-        >
-          Trace route
-        </v-btn>
-      </div>
-      <TracerouteHistory />
-      <TracerouteHops class="mb-4" />
-      <TracerouteDialog
-        v-if="workspace.projectId !== null"
-        v-model="tracing"
-        :project-id="workspace.projectId"
-        :address="workspace.selected.address"
-      />
+        <section class="host-detail__section">
+          <div class="host-detail__section-header">
+            <h3 class="host-detail__heading">
+              <v-icon icon="mdi-routes" size="20" aria-hidden="true" />
+              Traceroutes
+            </h3>
+            <v-spacer />
+            <v-btn
+              v-if="workspace.projectId !== null"
+              size="small"
+              variant="tonal"
+              data-test="traceroute-open"
+              @click="tracing = true"
+            >
+              Trace route
+            </v-btn>
+          </div>
+          <TracerouteHistory />
+          <TracerouteHops class="mt-3" />
+          <TracerouteDialog
+            v-if="workspace.projectId !== null"
+            v-model="tracing"
+            :project-id="workspace.projectId"
+            :address="workspace.selected.address"
+          />
+        </section>
 
-      <h3 class="text-subtitle-2">Across scans</h3>
-      <HostTimeline
-        :entries="workspace.selected.timeline"
-        :current="workspace.selected.scan_id"
-        :first-seen-at="workspace.selected.first_seen_at"
-        :last-seen-at="workspace.selected.last_seen_at"
-      />
-    </v-card-text>
+        <section class="host-detail__section">
+          <h3 class="host-detail__heading">
+            <v-icon icon="mdi-history" size="20" aria-hidden="true" />
+            Across scans
+          </h3>
+          <HostTimeline
+            :entries="workspace.selected.timeline"
+            :current="workspace.selected.scan_id"
+            :first-seen-at="workspace.selected.first_seen_at"
+            :last-seen-at="workspace.selected.last_seen_at"
+          />
+        </section>
+      </v-card-text>
+    </v-defaults-provider>
   </v-card>
 </template>
 
 <style scoped>
+.host-detail__address {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 1.25rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.host-detail__sections {
+  display: grid;
+  gap: 16px;
+}
+
+.host-detail__section {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 8px;
+  background: rgba(var(--v-theme-surface), 0.75);
+}
+
+.host-detail__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.host-detail__heading .v-icon {
+  flex-shrink: 0;
+  color: rgb(var(--v-theme-primary));
+}
+
+.host-detail__section-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.host-detail__section-header .host-detail__heading {
+  margin-bottom: 0;
+}
+
+.host-detail__counts {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  font-weight: 600;
+}
+
+.host-detail__dns {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
 .host-detail :deep(.v-table) {
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 6px;
   background-color: transparent;
+}
+
+.host-detail :deep(.v-table > .v-table__wrapper > table > :is(thead, tbody) > tr > :is(th, td)) {
+  padding-block: 6px;
+}
+
+.host-detail :deep(.v-table > .v-table__wrapper > table > thead > tr > th),
+.host-detail :deep(.v-table > .v-table__wrapper > table > tbody > tr > th) {
+  font-weight: 700;
+}
+
+.host-detail :deep(.v-table > .v-table__wrapper > table > thead) {
+  background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+@media (max-width: 600px) {
+  .host-detail__section {
+    padding: 12px;
+  }
 }
 </style>
