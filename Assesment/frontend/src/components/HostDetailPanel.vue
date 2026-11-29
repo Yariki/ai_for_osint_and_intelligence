@@ -19,6 +19,24 @@ const workspace = useWorkspaceStore()
 const traceroutes = useTraceroutesStore()
 const tracing = ref(false)
 
+const openPorts = computed(() => {
+  const host = workspace.selected
+  if (!host) return []
+  // IPv6 literals need brackets in URLs and in the IP:PORT label.
+  const address = host.address.includes(':') ? `[${host.address}]` : host.address
+  return host.open_ports.map((item) => ({
+    ...item,
+    link: item.port === 80 || item.port === 443
+      ? {
+          href: `${item.port === 443 ? 'https' : 'http'}://${address}:${item.port}`,
+          label: `${address}:${item.port}`,
+        }
+      : null,
+  }))
+})
+
+const webLinks = computed(() => openPorts.value.flatMap((item) => item.link ? [item.link] : []))
+
 // The traceroute history belongs to the host that is open.
 watch(
   () => [workspace.projectId, workspace.selected?.address] as const,
@@ -112,6 +130,19 @@ const versions = computed(() =>
   >
     <template #title>
       <h2 class="host-detail__address">{{ workspace.selected.address }}</h2>
+      <div v-if="webLinks.length" class="host-detail__links">
+        <a
+          v-for="link in webLinks"
+          :key="link.href"
+          :href="link.href"
+          target="_blank"
+          rel="noopener noreferrer"
+          :aria-label="`Open ${link.href} in a new tab`"
+        >
+          {{ link.label }}
+          <v-icon icon="mdi-open-in-new" size="14" aria-hidden="true" />
+        </a>
+      </div>
     </template>
     <template #subtitle>{{ typeLabel(workspace.selected.effective_type) }}</template>
     <template #append>
@@ -155,12 +186,23 @@ const versions = computed(() =>
                 <tr>
                   <th>Port</th>
                   <th>Nominal service</th>
+                  <th>Link</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="item in workspace.selected.open_ports" :key="item.port" data-test="port">
+                <tr v-for="item in openPorts" :key="item.port" data-test="port">
                   <td>{{ item.port }}/tcp</td>
                   <td>{{ item.nominal_service ?? '—' }}</td>
+                  <td>
+                    <a
+                      v-if="item.link"
+                      :href="item.link.href"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      :aria-label="`Open ${item.link.href} in a new tab`"
+                    >{{ item.link.label }}</a>
+                    <span v-else>—</span>
+                  </td>
                 </tr>
               </tbody>
             </v-table>
@@ -295,6 +337,18 @@ const versions = computed(() =>
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 1.25rem;
   font-weight: 700;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.host-detail__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 4px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: normal;
 }
