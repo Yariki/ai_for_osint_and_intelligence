@@ -16,7 +16,7 @@ export const DEVICE_TYPES: Array<{ value: string; title: string; color: string }
 /** A subtle tint shared by host rows and details, with a neutral fallback. */
 export function typeBackground(value: string | null | undefined): string {
   const color = DEVICE_TYPES.find((type) => type.value === value)?.color ?? UNKNOWN_COLOR
-  return `color-mix(in srgb, ${color} 12%, rgb(var(--v-theme-surface)))`
+  return `color-mix(in srgb, ${color} var(--v-device-tint, 12%), rgb(var(--v-theme-surface)))`
 }
 
 export const SUB_ROLES: Record<string, string> = {

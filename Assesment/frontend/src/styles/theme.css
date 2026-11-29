@@ -1,0 +1,62 @@
+body {
+  background-color: rgb(var(--v-theme-background));
+  color: rgb(var(--v-theme-on-background));
+}
+
+a {
+  color: rgb(var(--v-theme-primary));
+}
+
+/* MapLibre's HTML overlays live outside Vuetify's component styling. */
+.v-application .maplibregl-popup-content,
+.v-application .maplibregl-ctrl-group {
+  background-color: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.v-application .maplibregl-ctrl-group button + button {
+  border-top-color: rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.v-application .maplibregl-ctrl-group button:hover,
+.v-application .maplibregl-popup-close-button:hover {
+  background-color: rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.v-theme--dark .maplibregl-ctrl-icon,
+.v-theme--dark .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+
+.v-application .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background-color: rgba(var(--v-theme-surface), 0.9);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.v-application .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+.v-application .maplibregl-ctrl-attrib-button {
+  background-color: transparent;
+}
+
+.v-application .maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.v-application .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.v-application .maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: rgb(var(--v-theme-surface));
+}
+
+.v-application .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.v-application .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.v-application .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: rgb(var(--v-theme-surface));
+}
+
+.v-application .maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: rgb(var(--v-theme-surface));
+}
+
+.v-application .maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: rgb(var(--v-theme-surface));
+}

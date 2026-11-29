@@ -142,6 +142,6 @@ function place(host: { city: string | null; country: string | null }): string {
 }
 
 .host-table__row--selected > td {
-  background-color: color-mix(in srgb, rgb(var(--v-theme-primary)) 16%, rgb(var(--v-theme-surface)));
+  background-color: color-mix(in srgb, rgb(var(--v-theme-primary)) var(--v-selected-tint, 16%), rgb(var(--v-theme-surface)));
 }
 </style>
