@@ -104,4 +104,9 @@ export class FakeMap {
 }
 
 /** What `vi.mock('maplibre-gl', ...)` returns. */
-export const fakeMapLibre = { Map: FakeMap, NavigationControl: class {}, setWorkerUrl: () => {} }
+export const fakeMapLibre = {
+  Map: FakeMap,
+  NavigationControl: class {},
+  Popup: class { remove(): void {} },
+  setWorkerUrl: () => {},
+}

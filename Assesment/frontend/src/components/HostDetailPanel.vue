@@ -5,6 +5,7 @@
 
 import { computed, ref, watch } from 'vue'
 
+import { typeBackground } from '../deviceTypes'
 import { useTraceroutesStore } from '../stores/traceroutes'
 import { useWorkspaceStore } from '../stores/workspace'
 import ClassificationCard from './ClassificationCard.vue'
@@ -103,7 +104,13 @@ const versions = computed(() =>
 </script>
 
 <template>
-  <v-card v-if="workspace.selected" :title="workspace.selected.address" data-test="host-detail">
+  <v-card
+    v-if="workspace.selected"
+    :title="workspace.selected.address"
+    class="host-detail"
+    :style="{ backgroundColor: typeBackground(workspace.selected.effective_type) }"
+    data-test="host-detail"
+  >
     <template #append>
       <v-btn variant="text" size="small" @click="workspace.select(null)">Close</v-btn>
     </template>
@@ -237,3 +244,9 @@ const versions = computed(() =>
     </v-card-text>
   </v-card>
 </template>
+
+<style scoped>
+.host-detail :deep(.v-table) {
+  background-color: transparent;
+}
+</style>

@@ -6,7 +6,7 @@
 // a real browser with WebGL; the library is loaded only when a map is mounted.
 
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson'
-import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
+import type { GeoJSONSource, Map as MapLibreMap, Popup } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 
 import type { Schemas } from '../api/client'
@@ -250,6 +250,7 @@ export interface MapHandlers {
 
 export function useMap(handlers: MapHandlers) {
   let map: MapLibreMap | null = null
+  let tooltip: Popup | null = null
   let loaded = false
   let pending: MapPoint[] = []
   let pendingPath: PathHop[] = []
@@ -260,9 +261,14 @@ export function useMap(handlers: MapHandlers) {
     return map?.getSource('hosts') as GeoJSONSource | undefined
   }
 
+  function hideTooltip(): void {
+    tooltip?.remove()
+    if (map) map.getCanvas().style.cursor = ''
+  }
+
   /** Create the map in the container, with the configured tile source and no other. */
   async function mount(container: HTMLElement, tiles: Tiles): Promise<void> {
-    const { Map, NavigationControl, setWorkerUrl } = await import('maplibre-gl')
+    const { Map, NavigationControl, Popup, setWorkerUrl } = await import('maplibre-gl')
     // MapLibre 6 ships its worker separately. Let Vite serve/bundle it instead
     // of resolving it relative to the relocated MapLibre dependency bundle.
     setWorkerUrl(workerUrl)
@@ -285,6 +291,7 @@ export function useMap(handlers: MapHandlers) {
       },
     })
     map = created
+    tooltip = new Popup({ closeButton: false, focusAfterOpen: false, offset: 12 })
     created.addControl(new NavigationControl({ showCompass: true }))
 
     function addSourcesAndLayers() {
@@ -395,10 +402,24 @@ export function useMap(handlers: MapHandlers) {
     })
     // Panning or zooming puts an open spread away: its markers are pinned to the
     // screen, not the ground, so they would no longer point at their place.
-    created.on('movestart', () => collapseSpider())
+    created.on('movestart', () => {
+      hideTooltip()
+      collapseSpider()
+    })
+    created.on('click', hideTooltip)
     for (const layer of ['host', 'clusters', 'spider']) {
-      created.on('mouseenter', layer, () => (created.getCanvas().style.cursor = 'pointer'))
-      created.on('mouseleave', layer, () => (created.getCanvas().style.cursor = ''))
+      // mousemove also updates the text when moving directly between adjacent markers.
+      created.on('mousemove', layer, (event) => {
+        const properties = event.features?.[0]?.properties
+        if (!properties || !tooltip) return
+        const text = layer === 'clusters'
+          ? `${Number(properties.point_count).toLocaleString('en')} points`
+          : String(properties.address)
+        created.getCanvas().style.cursor = 'pointer'
+        tooltip.setLngLat(event.lngLat).setText(text)
+        if (!tooltip.isOpen()) tooltip.addTo(created)
+      })
+      created.on('mouseleave', layer, hideTooltip)
     }
   }
 
@@ -451,6 +472,7 @@ export function useMap(handlers: MapHandlers) {
   /** Show these hosts. The first non-empty set also decides what the map looks at. */
   function setPoints(points: MapPoint[]): void {
     pending = points
+    hideTooltip()
     if (!loaded) return
     collapseSpider()
     hostSource()?.setData(toFeatures(points))
@@ -484,6 +506,8 @@ export function useMap(handlers: MapHandlers) {
   }
 
   function destroy(): void {
+    hideTooltip()
+    tooltip = null
     map?.remove()
     map = null
     loaded = false
