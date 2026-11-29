@@ -3,7 +3,7 @@
 // with the dataset versions behind it, reverse DNS, and the timeline of the
 // address across the scans of the project (FR-MAP-9).
 
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 
 import { typeBackground, typeLabel } from '../deviceTypes'
 import { useTraceroutesStore } from '../stores/traceroutes'
@@ -18,6 +18,39 @@ import TracerouteHops from './TracerouteHops.vue'
 const workspace = useWorkspaceStore()
 const traceroutes = useTraceroutesStore()
 const tracing = ref(false)
+const activeTab = ref('evidence')
+const panelId = useId()
+const tabs = [
+  { value: 'evidence', title: 'Reachability evidence' },
+  { value: 'ports', title: 'Open ports' },
+  { value: 'location', title: 'Registration and location' },
+  { value: 'dns', title: 'Reverse DNS' },
+  { value: 'type', title: 'Device type' },
+  { value: 'notes', title: 'Tags and notes' },
+  { value: 'traceroutes', title: 'Traceroutes' },
+  { value: 'scans', title: 'Across scans' },
+]
+const panel = ref<{ $el: HTMLElement } | null>(null)
+const panelTop = ref(0)
+
+// Match the available space below the workspace controls. Use the document
+// position so scrolling does not resize the panel under the pointer.
+watch(panel, (card, _previous, onCleanup) => {
+  if (!card) return
+  const updateTop = () => {
+    panelTop.value = card.$el.getBoundingClientRect().top + window.scrollY
+  }
+  updateTop()
+  const observer = new ResizeObserver(updateTop)
+  for (let element = card.$el.parentElement; element; element = element.parentElement) {
+    observer.observe(element)
+  }
+  window.addEventListener('resize', updateTop)
+  onCleanup(() => {
+    observer.disconnect()
+    window.removeEventListener('resize', updateTop)
+  })
+}, { flush: 'post' })
 
 const openPorts = computed(() => {
   const host = workspace.selected
@@ -124,8 +157,12 @@ const versions = computed(() =>
 <template>
   <v-card
     v-if="workspace.selected"
+    ref="panel"
     class="host-detail"
-    :style="{ backgroundColor: typeBackground(workspace.selected.effective_type) }"
+    :style="{
+      backgroundColor: typeBackground(workspace.selected.effective_type),
+      '--host-detail-top': `${panelTop}px`,
+    }"
     data-test="host-detail"
   >
     <template #title>
@@ -148,9 +185,27 @@ const versions = computed(() =>
     <template #append>
       <v-btn variant="text" size="small" @click="workspace.select(null)">Close</v-btn>
     </template>
-    <v-defaults-provider :defaults="{ VTable: { striped: 'even' } }">
+    <v-tabs v-model="activeTab" class="host-detail__tabs" show-arrows aria-label="Host details">
+      <v-tab
+        v-for="tab in tabs"
+        :id="`${panelId}-tab-${tab.value}`"
+        :key="tab.value"
+        :value="tab.value"
+        :aria-controls="`${panelId}-panel-${tab.value}`"
+      >
+        {{ tab.title }}
+      </v-tab>
+    </v-tabs>
+    <v-defaults-provider :defaults="{ VTable: { striped: 'even', fixedHeader: true } }">
       <v-card-text class="host-detail__sections">
-        <section class="host-detail__section">
+        <section
+          v-show="activeTab === 'evidence'"
+          :id="`${panelId}-panel-evidence`"
+          class="host-detail__section"
+          role="tabpanel"
+          :aria-labelledby="`${panelId}-tab-evidence`"
+          tabindex="0"
+        >
           <h3 class="host-detail__heading">
             <v-icon icon="mdi-access-point-network" size="20" aria-hidden="true" />
             Reachability evidence
@@ -174,7 +229,14 @@ const versions = computed(() =>
           </v-table>
         </section>
 
-        <section class="host-detail__section">
+        <section
+          v-show="activeTab === 'ports'"
+          :id="`${panelId}-panel-ports`"
+          class="host-detail__section"
+          role="tabpanel"
+          :aria-labelledby="`${panelId}-tab-ports`"
+          tabindex="0"
+        >
           <h3 class="host-detail__heading">
             <v-icon icon="mdi-ethernet" size="20" aria-hidden="true" />
             Open ports
@@ -218,7 +280,14 @@ const versions = computed(() =>
           </p>
         </section>
 
-        <section class="host-detail__section">
+        <section
+          v-show="activeTab === 'location'"
+          :id="`${panelId}-panel-location`"
+          class="host-detail__section"
+          role="tabpanel"
+          :aria-labelledby="`${panelId}-tab-location`"
+          tabindex="0"
+        >
           <h3 class="host-detail__heading">
             <v-icon icon="mdi-map-marker-outline" size="20" aria-hidden="true" />
             Registration and location
@@ -256,7 +325,14 @@ const versions = computed(() =>
           </template>
         </section>
 
-        <section class="host-detail__section">
+        <section
+          v-show="activeTab === 'dns'"
+          :id="`${panelId}-panel-dns`"
+          class="host-detail__section"
+          role="tabpanel"
+          :aria-labelledby="`${panelId}-tab-dns`"
+          tabindex="0"
+        >
           <h3 class="host-detail__heading">
             <v-icon icon="mdi-dns-outline" size="20" aria-hidden="true" />
             Reverse DNS
@@ -272,7 +348,14 @@ const versions = computed(() =>
           </p>
         </section>
 
-        <section class="host-detail__section">
+        <section
+          v-show="activeTab === 'type'"
+          :id="`${panelId}-panel-type`"
+          class="host-detail__section"
+          role="tabpanel"
+          :aria-labelledby="`${panelId}-tab-type`"
+          tabindex="0"
+        >
           <h3 class="host-detail__heading">
             <v-icon icon="mdi-devices" size="20" aria-hidden="true" />
             Device type
@@ -280,7 +363,14 @@ const versions = computed(() =>
           <ClassificationCard />
         </section>
 
-        <section class="host-detail__section">
+        <section
+          v-show="activeTab === 'notes'"
+          :id="`${panelId}-panel-notes`"
+          class="host-detail__section"
+          role="tabpanel"
+          :aria-labelledby="`${panelId}-tab-notes`"
+          tabindex="0"
+        >
           <h3 class="host-detail__heading">
             <v-icon icon="mdi-note-text-outline" size="20" aria-hidden="true" />
             Tags and notes
@@ -288,7 +378,14 @@ const versions = computed(() =>
           <HostAnnotations />
         </section>
 
-        <section class="host-detail__section">
+        <section
+          v-show="activeTab === 'traceroutes'"
+          :id="`${panelId}-panel-traceroutes`"
+          class="host-detail__section"
+          role="tabpanel"
+          :aria-labelledby="`${panelId}-tab-traceroutes`"
+          tabindex="0"
+        >
           <div class="host-detail__section-header">
             <h3 class="host-detail__heading">
               <v-icon icon="mdi-routes" size="20" aria-hidden="true" />
@@ -305,8 +402,8 @@ const versions = computed(() =>
               Trace route
             </v-btn>
           </div>
-          <TracerouteHistory />
-          <TracerouteHops class="mt-3" />
+          <TracerouteHistory class="host-detail__traceroute-history" />
+          <TracerouteHops class="host-detail__traceroute-hops mt-3" />
           <TracerouteDialog
             v-if="workspace.projectId !== null"
             v-model="tracing"
@@ -315,12 +412,20 @@ const versions = computed(() =>
           />
         </section>
 
-        <section class="host-detail__section">
+        <section
+          v-show="activeTab === 'scans'"
+          :id="`${panelId}-panel-scans`"
+          class="host-detail__section"
+          role="tabpanel"
+          :aria-labelledby="`${panelId}-tab-scans`"
+          tabindex="0"
+        >
           <h3 class="host-detail__heading">
             <v-icon icon="mdi-history" size="20" aria-hidden="true" />
             Across scans
           </h3>
           <HostTimeline
+            class="host-detail__timeline"
             :entries="workspace.selected.timeline"
             :current="workspace.selected.scan_id"
             :first-seen-at="workspace.selected.first_seen_at"
@@ -333,6 +438,30 @@ const versions = computed(() =>
 </template>
 
 <style scoped>
+.host-detail {
+  display: flex;
+  flex-direction: column;
+  /* Below-the-fold panels still get usable space, capped at the viewport.
+     A parent with an explicit height can constrain the panel further. */
+  height: min(
+    calc(100dvh - var(--v-layout-top, 64px) - 24px),
+    max(360px, calc(100dvh - var(--host-detail-top, 0px) - 24px))
+  );
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.host-detail :deep(.v-card-item),
+.host-detail__tabs {
+  flex-shrink: 0;
+}
+
+.host-detail__tabs {
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
 .host-detail__address {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 1.25rem;
@@ -354,16 +483,44 @@ const versions = computed(() =>
 }
 
 .host-detail__sections {
-  display: grid;
-  gap: 16px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .host-detail__section {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 16px;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 8px;
   background: rgba(var(--v-theme-surface), 0.75);
+}
+
+.host-detail__section > :not(.v-table),
+.host-detail__timeline :deep(> :not(.v-table)) {
+  flex-shrink: 0;
+}
+
+.host-detail__section > .host-detail__timeline {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.host-detail__traceroute-history {
+  max-height: 180px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.host-detail__traceroute-hops :deep(.v-table) {
+  max-height: 240px;
 }
 
 .host-detail__heading {
@@ -408,9 +565,15 @@ const versions = computed(() =>
 }
 
 .host-detail :deep(.v-table) {
+  flex: 0 1 auto;
+  min-height: min(120px, 25dvh);
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 6px;
   background-color: transparent;
+}
+
+.host-detail :deep(.v-table__wrapper) {
+  overscroll-behavior: contain;
 }
 
 .host-detail :deep(.v-table > .v-table__wrapper > table > :is(thead, tbody) > tr > :is(th, td)) {
