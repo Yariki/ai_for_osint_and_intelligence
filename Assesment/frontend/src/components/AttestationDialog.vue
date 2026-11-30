@@ -4,7 +4,7 @@
 import { ref, watch } from 'vue'
 
 const open = defineModel<boolean>({ required: true })
-defineProps<{ entries: string[] }>()
+defineProps<{ entries: string[]; replace: boolean }>()
 const emit = defineEmits<{ confirm: [] }>()
 
 const authorized = ref(false)
@@ -25,7 +25,9 @@ function confirm(): void {
   <v-dialog v-model="open" max-width="560">
     <v-card title="Confirm authorization">
       <v-card-text>
-        <p class="mb-2">You are about to save this scope:</p>
+        <p class="mb-2">
+          {{ replace ? 'Save these entries as the complete project scope?' : 'Approve these entries for this project?' }}
+        </p>
         <ul class="mb-4 ml-6" data-test="attest-entries">
           <li v-for="(entry, index) in entries" :key="index">
             <code>{{ entry }}</code>

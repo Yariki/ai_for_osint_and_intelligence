@@ -468,7 +468,7 @@ On the host that is to hold the data, a new one or the same one after a loss:
 
 Scans leave from this host's own public address. The owners of the targets, their providers and automated systems see that address, and some of them report it to your provider's abuse contact, **even when the scan was authorized**. Expect occasional reports; they are part of running a scanner.
 
-- **Keep the evidence.** The scan launch audit entry records who launched the scan, when, and which scope entries covered its targets. The project’s scope history records approval changes. A report names an address and a time: find the scan in the audit log and answer with the authorization.
+- **Keep the evidence.** The scan launch audit entry records who launched the scan, when, and which scope entries covered its targets. The project page lists each current scope entry with its approver and approval time. Earlier approval changes are available through `GET /api/v1/projects/{project_id}/scope/history`. A report names an address and a time: find the scan in the audit log and answer with the authorization.
 - **Make the source identifiable.** A reverse-DNS name and a web page on the scanning address that say who scans and how to reach you turn many reports into a mail instead of a complaint.
 - **Stop scanning a complainant at once.** Add the address or network to `NDM_NEVER_SCAN` and restart; it is refused in every project from then on, by the API, the orchestrator and the scanner each. Remove it from the project scopes and save the change.
 - **Keep the rate low.** `NDM_GLOBAL_RATE_PPS` limits the probes of all scans together. Lower rates draw fewer automated reports.

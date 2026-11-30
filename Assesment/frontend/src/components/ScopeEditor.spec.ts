@@ -22,11 +22,11 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-function mountEditor(entries: string[], reply: Reply, readonly = false): Call[] {
+function mountEditor(entries: string[], reply: Reply): Call[] {
   const calls = stubApi({ 'POST /projects/1/scope': reply, 'PUT /projects/1/scope': reply })
   wrapper = mount(ScopeEditor, {
     props: {
-      projectId: 1, readonly,
+      projectId: 1,
       entries: entries.map((text, i) => ({
         id: i + 1, project_id: 1, account_id: 1, approved_by: 'analyst', approved_at: '2026-11-15T10:05:00Z',
         kind: 'address' as const, text, start: text, end: text,
@@ -71,7 +71,8 @@ async function type(index: number, text: string): Promise<void> {
 // --- Nothing is sent until the attestation is confirmed ---
 
 test('saving opens the attestation and sends nothing by itself', async () => {
-  const calls = mountEditor(['8.8.8.0/24'], SAVED)
+  const calls = mountEditor([], SAVED)
+  await type(0, '8.8.8.0/24')
   expect(inPage('[data-test="attest-confirm"]')).toBeNull()
 
   await click('[data-test="scope-save"]')
@@ -81,7 +82,8 @@ test('saving opens the attestation and sends nothing by itself', async () => {
 })
 
 test('the confirm button does nothing until the box is ticked', async () => {
-  const calls = mountEditor(['8.8.8.0/24'], SAVED)
+  const calls = mountEditor([], SAVED)
+  await type(0, '8.8.8.0/24')
   await click('[data-test="scope-save"]')
 
   const confirm = inPage('[data-test="attest-confirm"]') as HTMLButtonElement
@@ -92,7 +94,8 @@ test('the confirm button does nothing until the box is ticked', async () => {
 })
 
 test('cancelling the attestation sends nothing', async () => {
-  const calls = mountEditor(['8.8.8.0/24'], SAVED)
+  const calls = mountEditor([], SAVED)
+  await type(0, '8.8.8.0/24')
   await click('[data-test="scope-save"]')
   await tickAttestation()
 
@@ -103,7 +106,8 @@ test('cancelling the attestation sends nothing', async () => {
 })
 
 test('the box is not ticked in advance when the dialog is opened again', async () => {
-  const calls = mountEditor(['8.8.8.0/24'], SAVED)
+  const calls = mountEditor([], SAVED)
+  await type(0, '8.8.8.0/24')
   await click('[data-test="scope-save"]')
   await tickAttestation()
   await click('[data-test="attest-cancel"]')
@@ -116,8 +120,8 @@ test('the box is not ticked in advance when the dialog is opened again', async (
 
 test('after the attestation is confirmed the scope is sent once, as typed', async () => {
   const calls = mountEditor(['8.8.8.0/24'], SAVED)
-  await click('[data-test="scope-add"]')
-  await type(1, ' 08.8.8.8 ')
+  expect(rowInputs().map((input) => input.value)).toEqual([''])
+  await type(0, ' 08.8.8.8 ')
 
   await click('[data-test="scope-save"]')
   await tickAttestation()
@@ -128,10 +132,12 @@ test('after the attestation is confirmed the scope is sent once, as typed', asyn
   expect(calls[0]?.key).toBe('POST /projects/1/scope')
   expect(calls[0]?.body).toEqual({ entries: [' 08.8.8.8 '], authorized: true })
   expect(wrapper.emitted('saved')).toHaveLength(1)
+  expect(rowInputs().map((input) => input.value)).toEqual([''])
 })
 
 test('removing the last range explicitly clears the project scope', async () => {
   const calls = mountEditor(['8.8.8.0/24'], { body: { entries: [] } })
+  await click('[data-test="scope-edit"]')
   await click('[data-test="scope-remove"]')
   await click('[data-test="scope-save"]')
   await tickAttestation()
@@ -149,10 +155,11 @@ test('a rejected private range is shown as an error on its entry', async () => {
   mountEditor(
     ['8.8.8.0/24'],
     errorReply(422, 'scope_rejected', 'The scope was not saved.', [
-      { field: 'entries.0', code: 'non_public', message },
+      { field: 'entries.1', code: 'non_public', message },
     ]),
   )
 
+  await type(0, '8.8.4.0/24')
   await click('[data-test="scope-add"]')
   await type(1, '192.168.1.0/24')
   await click('[data-test="scope-add"]')
@@ -167,7 +174,7 @@ test('a rejected private range is shown as an error on its entry', async () => {
   expect(rows[2]?.textContent).not.toContain('rejected')
   // The entries stay as typed, so the analyst can correct the one that was rejected.
   expect(rowInputs().map((input) => input.value)).toEqual([
-    '8.8.8.0/24',
+    '8.8.4.0/24',
     '192.168.1.0/24',
     '1.1.1.1',
   ])
@@ -182,21 +189,10 @@ test('a rejection that concerns no single entry is shown above the entries', asy
     ]),
   )
 
+  await type(0, '1.1.1.1')
   await click('[data-test="scope-save"]')
   await tickAttestation()
   await click('[data-test="attest-confirm"]')
 
   expect(inPage('[data-test="scope-error"]')?.textContent).toContain('131072 addresses')
-})
-
-// --- Archived projects ---
-
-test('a read-only editor offers no way to change or save', async () => {
-  const calls = mountEditor(['8.8.8.0/24'], SAVED, true)
-
-  expect(inPage('[data-test="scope-save"]')).toBeNull()
-  expect(inPage('[data-test="scope-add"]')).toBeNull()
-  expect(inPage('[data-test="scope-remove"]')).toBeNull()
-  expect(rowInputs()[0]?.readOnly).toBe(true)
-  expect(calls).toEqual([])
 })

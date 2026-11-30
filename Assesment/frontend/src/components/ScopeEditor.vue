@@ -1,23 +1,17 @@
 <script setup lang="ts">
-// Editor for the entries of a project scope: single addresses, CIDR blocks
-// and start-end ranges.
-//
-// It does no validation and no normalization of its own. What the analyst
-// typed is sent as it is, and the server's rejection is shown on the entry
-// it concerns. Saving goes through the attestation dialog; until that is
-// confirmed nothing is sent.
-import { computed, ref, watch } from 'vue'
+import { ref } from 'vue'
 
 import { ApiError } from '../api/client'
 import { type Scope, useProjectsStore } from '../stores/projects'
 import AttestationDialog from './AttestationDialog.vue'
 
-const props = defineProps<{ projectId: number; entries: Scope['entries']; readonly?: boolean }>()
+const props = defineProps<{ projectId: number; entries: Scope['entries'] }>()
 const emit = defineEmits<{ saved: [scope: Scope] }>()
 
 const store = useProjectsStore()
 
-const rows = ref<string[]>([])
+const editing = ref(false)
+const rows = ref<string[]>([''])
 /** Server rejections by row index. */
 const rowErrors = ref<Record<number, string>>({})
 /** Rejections that concern no single entry, such as the scope ceiling. */
@@ -25,19 +19,12 @@ const generalErrors = ref<string[]>([])
 const attesting = ref(false)
 const busy = ref(false)
 
-watch(
-  () => props.entries,
-  (entries) => {
-    rows.value = entries.map((entry) => entry.text)
-    rowErrors.value = {}
-    generalErrors.value = []
-  },
-  { immediate: true },
-)
-
-const approvals = computed(() => new Map(props.entries.map((entry) => [
-  entry.text, `Approved by ${entry.approved_by} on ${new Date(entry.approved_at).toLocaleString()}`,
-])))
+function setEditMode(edit: boolean): void {
+  editing.value = edit
+  rows.value = edit ? props.entries.map((entry) => entry.text) : ['']
+  rowErrors.value = {}
+  generalErrors.value = []
+}
 
 function addRow(): void {
   rows.value.push('')
@@ -53,23 +40,18 @@ async function save(): Promise<void> {
   busy.value = true
   rowErrors.value = {}
   generalErrors.value = []
-  const edited = rows.value.map((text, index) => ({ text, index }))
-  const remaining = new Set(rows.value)
-  const additions = edited.filter(({ text }) => !approvals.value.has(text))
-  const append = props.entries.every((entry) => remaining.has(entry.text))
-  const submitted = append ? additions : edited
   try {
     const scope = await store.saveScope(
-      props.projectId, submitted.map((entry) => entry.text), true, append ? 'add' : 'replace',
+      props.projectId, [...rows.value], true, editing.value ? 'replace' : 'add',
     )
+    setEditMode(false)
     emit('saved', scope)
   } catch (caught) {
     if (!(caught instanceof ApiError)) throw caught
     if (caught.details.length === 0) generalErrors.value.push(caught.message)
     for (const detail of caught.details) {
       const match = /^entries\.(\d+)$/.exec(detail.field ?? '')
-      const row = match && submitted[Number(match[1])]
-      if (row) rowErrors.value[row.index] = detail.message
+      if (match) rowErrors.value[Number(match[1])] = detail.message
       else generalErrors.value.push(detail.message)
     }
   } finally {
@@ -90,7 +72,7 @@ async function save(): Promise<void> {
       {{ message }}
     </v-alert>
 
-    <p v-if="rows.length === 0" class="mb-3" data-test="scope-empty">The scope has no entries.</p>
+    <p v-if="editing && rows.length === 0" class="mb-3">Saving will clear the project scope.</p>
 
     <div v-for="(_, index) in rows" :key="index" class="d-flex align-start" data-test="scope-row">
       <v-text-field
@@ -98,13 +80,12 @@ async function save(): Promise<void> {
         :label="`Entry ${index + 1}`"
         placeholder="203.0.114.7, 198.52.0.0/24 or 198.52.0.10-198.52.0.20"
         density="compact"
-        :readonly="readonly"
-        :hint="approvals.get(rows[index] ?? '')"
-        persistent-hint
+        :disabled="busy"
         :error-messages="rowErrors[index]"
       />
       <v-btn
-        v-if="!readonly"
+        v-if="editing || rows.length > 1"
+        :disabled="busy"
         class="ml-2"
         variant="text"
         data-test="scope-remove"
@@ -114,13 +95,28 @@ async function save(): Promise<void> {
       </v-btn>
     </div>
 
-    <div v-if="!readonly" class="mt-2">
-      <v-btn class="mr-2" data-test="scope-add" @click="addRow">Add entry</v-btn>
-      <v-btn color="primary" :loading="busy" data-test="scope-save" @click="attesting = true">
-        Save scope
+    <div class="d-flex flex-wrap ga-2 mt-2">
+      <v-btn :disabled="busy" data-test="scope-add" @click="addRow">Add entry</v-btn>
+      <v-btn
+        color="primary"
+        :loading="busy"
+        :disabled="!editing && rows.every((entry) => !entry)"
+        data-test="scope-save"
+        @click="attesting = true"
+      >
+        {{ editing ? 'Save changes' : 'Authorize entries' }}
+      </v-btn>
+      <v-btn
+        v-if="entries.length || editing"
+        variant="text"
+        :disabled="busy"
+        data-test="scope-edit"
+        @click="setEditMode(!editing)"
+      >
+        {{ editing ? 'Cancel editing' : 'Edit saved entries' }}
       </v-btn>
     </div>
 
-    <AttestationDialog v-model="attesting" :entries="rows" @confirm="save" />
+    <AttestationDialog v-model="attesting" :entries="rows" :replace="editing" @confirm="save" />
   </div>
 </template>
