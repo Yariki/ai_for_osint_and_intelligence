@@ -166,7 +166,9 @@ When a scan is promoted from `queued` to `running`, the orchestrator's `lifecycl
 2. **Discovery chunk** (optional) — if the scan profile includes host discovery, `planning.plan_discovery` creates chunk 0 with all targets and the selected discovery methods (ICMP echo, TCP probes on specific ports).
 3. **Port-scan chunks** — `planning.plan_port_scan` cuts the work into units of ~10 000 probes each. Hosts are grouped (default 64 per group), ports are sliced to fit the budget, and both are shuffled with a deterministic seed. Each chunk gets a `chunk_seq` number.
 
-A chunk message (`Chunk`) carries everything the scanner needs: targets, ports, technique (SYN or connect), rate limit, timeout, retries, the scan seed, the current scope, and the attestation that proves the scope was reviewed.
+A chunk message (`Chunk`) carries the targets, ports, technique (SYN or connect), rate limit, timeout, retries, scan seed, and all approved ranges for the project.
+
+Clients can approve additional ranges with `POST /api/v1/projects/{project_id}/scope`. Use `PUT` on the same endpoint to replace the full list, including clearing it with an empty list. Both take `entries` and `authorized`. A retained entry keeps its original approver and approval time.
 
 ### Dispatch: one chunk at a time
 
@@ -531,7 +533,6 @@ classDiagram
 
     class dispatch {
         +dispatch(db, scan, publish, ...) bool
-        +current_scope(db, project) list~ScopeEntry~
     }
 
     class planning {

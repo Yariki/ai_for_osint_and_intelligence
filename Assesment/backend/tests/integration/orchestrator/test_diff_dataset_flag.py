@@ -58,7 +58,6 @@ async def test_enrichment_change_from_a_new_dataset_release_carries_the_flag(
         targets=RECORDED.targets,
         scope=SCOPE,
         project_id=first.project_id,
-        attestation_id=first.attestation_id,
     )
     await scanner_reports(enriching_orchestrator)
     await run_to_end(enriching_orchestrator, outbox, RECORDED.world)

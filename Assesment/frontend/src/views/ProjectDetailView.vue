@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 
 import { ApiError } from '../api/client'
 import ScopeEditor from '../components/ScopeEditor.vue'
-import { type Project, type Scope, useProjectsStore } from '../stores/projects'
+import { type Project, type Scope, type ScopeChange, useProjectsStore } from '../stores/projects'
 
 const props = defineProps<{ id: number }>()
 
@@ -11,11 +11,9 @@ const store = useProjectsStore()
 
 const project = ref<Project | null>(null)
 const scope = ref<Scope | null>(null)
-const history = ref<Scope[]>([])
+const history = ref<ScopeChange[]>([])
 const message = ref('')
 const saved = ref(false)
-
-const scopeEntries = computed(() => scope.value?.entries.map((entry) => entry.text) ?? [])
 
 async function load(): Promise<void> {
   message.value = ''
@@ -79,14 +77,12 @@ function localTime(timestamp: string | null): string {
       </v-alert>
 
       <v-card title="Authorized scope" class="mb-6">
-        <v-card-subtitle v-if="scope?.attestation_id">
-          Attested by {{ scope.attested_by }} on {{ localTime(scope.attested_at) }}
-        </v-card-subtitle>
         <v-card-text>
           <v-alert v-if="saved" type="success" class="mb-3">The scope was saved.</v-alert>
           <ScopeEditor
+            v-if="scope"
             :project-id="project.id"
-            :entries="scopeEntries"
+            :entries="scope.entries"
             :readonly="project.state === 'archived'"
             @saved="onSaved"
           />
@@ -99,18 +95,18 @@ function localTime(timestamp: string | null): string {
           <v-table v-else density="compact">
             <thead>
               <tr>
-                <th>Attested</th>
+                <th>Changed</th>
                 <th>By</th>
                 <th>Entries</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="version in history" :key="version.attestation_id ?? 0">
-                <td>{{ localTime(version.attested_at) }}</td>
-                <td>{{ version.attested_by }}</td>
+              <tr v-for="version in history" :key="version.id">
+                <td>{{ localTime(version.changed_at) }}</td>
+                <td>{{ version.changed_by }}</td>
                 <td>
                   <code v-for="(entry, index) in version.entries" :key="index" class="mr-2">
-                    {{ entry.text }}
+                    {{ entry }}
                   </code>
                   <em v-if="version.entries.length === 0">empty</em>
                 </td>

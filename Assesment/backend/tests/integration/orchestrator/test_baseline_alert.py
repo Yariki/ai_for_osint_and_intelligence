@@ -85,9 +85,7 @@ class Runs:
                 await self.db.commit()
             return self.first
         values = {"schedule_id": None if manual else self.schedule_id} | values
-        return await self.make_scan(
-            project_id=self.first.project_id, attestation_id=self.first.attestation_id, **values
-        )
+        return await self.make_scan(project_id=self.first.project_id, **values)
 
     async def run(self, world: dict[str, Any], *, manual: bool = False) -> Scan:
         """A scan that is queued, probed and taken through its phases."""

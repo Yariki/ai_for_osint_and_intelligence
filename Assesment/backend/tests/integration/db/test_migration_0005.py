@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from ndm.db.models import (
     Account,
     Alert,
-    Attestation,
     ChangeEvent,
     Project,
     Scan,
@@ -104,12 +103,9 @@ async def scan(db_session: AsyncSession) -> Scan:
     project = Project(name="Edge routers")
     db_session.add_all([account, project])
     await db_session.flush()
-    attestation = Attestation(project_id=project.id, account_id=account.id)
-    db_session.add(attestation)
-    await db_session.flush()
+
     created = Scan(
         project_id=project.id,
-        attestation_id=attestation.id,
         targets=[IPv4Address("8.8.8.8")],
         probed_ports=[Range(80, 81)],
         parameters={},

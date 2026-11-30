@@ -54,7 +54,6 @@ const SCAN = {
   port_profile: 'top-1000',
   port_count: 1000,
   parameters: {},
-  attestation_id: 1,
   vantage_point: 'default',
   created_at: '2026-11-17T09:00:00Z',
   started_at: '2026-11-17T09:00:00Z',

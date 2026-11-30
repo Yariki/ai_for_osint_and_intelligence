@@ -42,8 +42,7 @@ PROJECT_DATA: dict[str, str] = {
     "schedule_run": "schedule_id IN (SELECT id FROM schedule WHERE project_id = :id)",
     "schedule": "project_id = :id",
     "project_host": "project_id = :id",
-    "scope_entry": "attestation_id IN (SELECT id FROM attestation WHERE project_id = :id)",
-    "attestation": "project_id = :id",
+    "scope_entry": "project_id = :id",
 }
 
 # Tables the purge leaves alone, each for a reason.

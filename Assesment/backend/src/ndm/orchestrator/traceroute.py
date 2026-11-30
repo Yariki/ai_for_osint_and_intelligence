@@ -39,13 +39,13 @@ from ndm.db.models import (
     Host,
     Project,
     ProjectState,
-    ScopeEntry,
     TracerouteProbe,
     TracerouteResponder,
     TracerouteRun,
     TracerouteState,
     VantagePoint,
 )
+from ndm.db.scope import project_scope
 from ndm.orchestrator.enrichment import Enricher
 
 log = structlog.get_logger(__name__)
@@ -80,18 +80,6 @@ def lease(run: TracerouteRun) -> timedelta:
         + timedelta(seconds=hops * probes / PPS)
         + LEASE_MARGIN
     )
-
-
-async def _current_scope(db: AsyncSession, project: Project) -> list[scope_rules.ScopeEntry]:
-    if project.current_attestation_id is None:
-        return []
-    entries = await db.scalars(
-        select(ScopeEntry).where(ScopeEntry.attestation_id == project.current_attestation_id)
-    )
-    return [
-        scope_rules.ScopeEntry(e.kind.value, e.original_text, e.start_address, e.end_address)
-        for e in entries
-    ]
 
 
 async def _fail(db: AsyncSession, run: TracerouteRun, reason: str, now: datetime) -> None:
@@ -168,7 +156,7 @@ async def _send(
 ) -> None:
     """Check the target against the scope as it is now, then publish and commit."""
     project = await db.get(Project, run.project_id, populate_existing=True)
-    scope = await _current_scope(db, project) if project is not None else []
+    scope = await project_scope(db, project.id) if project is not None else []
     failure: str | None = None
     if project is None or project.deleted_at is not None:
         failure = "project_deleted"
@@ -196,7 +184,6 @@ async def _send(
         log.warning("traceroute_rejected", run_id=run.id, reason=failure)
         return
 
-    assert project is not None and project.current_attestation_id is not None
     parameters = run.parameters
     job = TracerouteJob(
         run_id=run.id,
@@ -207,7 +194,6 @@ async def _send(
         probes_per_hop=parameters["probes_per_hop"],
         timeout_ms=parameters["timeout_ms"],
         pps=PPS,
-        attestation_id=project.current_attestation_id,
         scope=[(entry.start, entry.end) for entry in scope],
     )
     # Publish first, then commit: a crash in between leaves the run queued.

@@ -13,7 +13,7 @@ from ndm.api.app import create_app
 from ndm.core.scope import ScopeError
 from ndm.core.settings import Settings
 from ndm.db.audit import record_audit
-from ndm.db.models import Attestation, AuditEvent, Project, ScopeEntry
+from ndm.db.models import AuditEvent, Project, ScopeEntry
 from tests.integration.api.conftest import audit_actions, log_in
 
 
@@ -42,12 +42,7 @@ async def count(db_session: AsyncSession, model: type) -> int:
 async def test_new_project_has_an_empty_scope(client: AsyncClient, project_id: int) -> None:
     scope = (await client.get(f"/api/v1/projects/{project_id}/scope")).json()
 
-    assert scope == {
-        "attestation_id": None,
-        "attested_at": None,
-        "attested_by": None,
-        "entries": [],
-    }
+    assert scope == {"entries": []}
 
 
 @pytest.mark.parametrize("body", [{"authorized": False}, {}])
@@ -60,48 +55,41 @@ async def test_scope_cannot_be_saved_without_the_confirmation(
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "attestation_required"
-    assert await count(db_session, Attestation) == 0
     assert await count(db_session, ScopeEntry) == 0
     assert "scope.change" not in await audit_actions(db_session)
 
 
-async def test_each_save_creates_a_new_immutable_attestation_with_the_exact_entries(
+async def test_additions_preserve_approvals_and_record_project_history(
     client: AsyncClient, project_id: int, db_session: AsyncSession
 ) -> None:
-    first_entries = ["8.8.8.0/24", "1.1.1.1", "9.9.9.1-9.9.9.9"]
-    second_entries = ["8.8.4.0/24"]
+    url = f"/api/v1/projects/{project_id}/scope"
+    first = (await save(client, project_id, ["8.8.8.0/24"])).json()["entries"][0]
+    assert first["project_id"] == project_id
+    assert first["approved_by"] == "analyst"
+    assert first["account_id"] and first["approved_at"]
+    assert (first["kind"], first["start"], first["end"]) == ("cidr", "8.8.8.0", "8.8.8.255")
 
-    first = (await save(client, project_id, first_entries)).json()
-    second = (await save(client, project_id, second_entries)).json()
+    response = await client.post(url, json={"authorized": True, "entries": ["1.1.1.1", "1.1.1.1"]})
+    assert response.status_code == 200
+    earlier, added = response.json()["entries"]
+    assert earlier == first
+    assert added["text"] == "1.1.1.1"
+    assert first["id"] != added["id"]
+    assert (await client.get(url)).json() == response.json()
 
-    assert first["attested_by"] == "analyst"
-    assert first["entries"] == [
-        {"kind": "cidr", "text": "8.8.8.0/24", "start": "8.8.8.0", "end": "8.8.8.255"},
-        {"kind": "address", "text": "1.1.1.1", "start": "1.1.1.1", "end": "1.1.1.1"},
-        {"kind": "range", "text": "9.9.9.1-9.9.9.9", "start": "9.9.9.1", "end": "9.9.9.9"},
+    replaced = await save(client, project_id, ["1.1.1.1"])
+    assert replaced.json()["entries"] == [added]
+    history = (await client.get(f"{url}/history")).json()
+    assert history["total"] == 3
+    assert [h["entries"] for h in history["items"]] == [
+        ["1.1.1.1"],
+        ["8.8.8.0/24", "1.1.1.1"],
+        ["8.8.8.0/24"],
     ]
-    assert second["attestation_id"] != first["attestation_id"]
-    assert second["attested_at"] >= first["attested_at"]
-
-    # The current scope is the latest save.
-    assert (await client.get(f"/api/v1/projects/{project_id}/scope")).json() == second
-    # The history holds both, newest first, and the first one is unchanged (FR-PRJ-5).
-    history = (await client.get(f"/api/v1/projects/{project_id}/scope/history")).json()
-    assert history["total"] == 2
-    assert history["items"] == [second, first]
-
-    # Each change is in the audit log with its attestation.
+    assert all(h["changed_by"] == "analyst" for h in history["items"])
     await db_session.rollback()
-    entries = (
-        await db_session.scalars(
-            select(AuditEvent).where(AuditEvent.action == "scope.change").order_by(AuditEvent.id)
-        )
-    ).all()
-    assert [entry.details for entry in entries] == [
-        {"attestation_id": first["attestation_id"], "entries": first_entries},
-        {"attestation_id": second["attestation_id"], "entries": second_entries},
-    ]
-    assert all(entry.object_id == str(project_id) for entry in entries)
+    audits = await db_session.scalars(select(AuditEvent).where(AuditEvent.action == "scope.change"))
+    assert all(e.details["account_id"] == first["account_id"] for e in audits)
 
 
 async def test_scope_can_be_emptied_with_an_attestation(
@@ -113,7 +101,6 @@ async def test_scope_can_be_emptied_with_an_attestation(
 
     assert emptied.status_code == 200
     assert emptied.json()["entries"] == []
-    assert emptied.json()["attestation_id"] is not None
 
 
 # --- Validation with ndm.core.scope ---
@@ -136,7 +123,7 @@ async def test_rejected_entries_are_reported_on_the_entry_and_nothing_is_saved(
     # The earlier scope is still the current one.
     scope = (await client.get(f"/api/v1/projects/{project_id}/scope")).json()
     assert [entry["text"] for entry in scope["entries"]] == ["8.8.4.0/24"]
-    assert await count(db_session, Attestation) == 1
+    assert await count(db_session, ScopeEntry) == 1
     assert (await audit_actions(db_session)).count("scope.change") == 1
 
 
@@ -157,7 +144,9 @@ async def test_never_scan_addresses_are_rejected(client: AsyncClient, project_id
 async def test_scope_above_the_ceiling_is_rejected(client: AsyncClient, project_id: int) -> None:
     assert (await save(client, project_id, ["8.8.8.0/24"])).status_code == 200
 
-    response = await save(client, project_id, ["8.8.8.0/24", "1.1.1.1"])
+    response = await client.post(
+        f"/api/v1/projects/{project_id}/scope", json={"entries": ["1.1.1.1"], "authorized": True}
+    )
 
     assert response.status_code == 422
     (detail,) = response.json()["error"]["details"]
@@ -218,6 +207,5 @@ async def test_action_that_rolls_back_leaves_no_audit_entry(
 
     assert logged_in == [*before, "login"]
     assert await audit_actions(db_session) == logged_in
-    assert await count(db_session, Attestation) == 0
     assert await count(db_session, ScopeEntry) == 0
     assert await count(db_session, Project) == 1

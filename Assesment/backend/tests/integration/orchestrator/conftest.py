@@ -16,7 +16,6 @@ from ndm.core.messages import Cancel, Chunk, Heartbeat, Hello, TracerouteJob
 from ndm.core.settings import Settings
 from ndm.db.models import (
     Account,
-    Attestation,
     ChunkState,
     Host,
     HostObservation,
@@ -78,22 +77,19 @@ def make_scan(db_session: AsyncSession) -> ScanFactory:
         project = Project(name="Edge routers")
         db.add(project)
         await db.flush()
-        attestation = Attestation(project_id=project.id, account_id=account.id)
-        db.add(attestation)
-        await db.flush()
+
         db.add(
             ScopeEntry(
-                attestation_id=attestation.id,
+                account_id=account.id,
+                project_id=project.id,
                 kind=ScopeEntryKind.RANGE,
                 original_text=f"{scope[0]}-{scope[1]}",
                 start_address=IPv4Address(scope[0]),
                 end_address=IPv4Address(scope[1]),
             )
         )
-        project.current_attestation_id = attestation.id
         values: dict[str, Any] = {
             "project_id": project.id,
-            "attestation_id": attestation.id,
             "vantage_point_id": None if state is ScanState.QUEUED else vantage.id,
             "state": state,
             "phase": phase,

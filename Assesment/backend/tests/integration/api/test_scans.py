@@ -69,17 +69,15 @@ async def launch(client: AsyncClient, project_id: int, **body: Any) -> Any:
 # --- Create ---
 
 
-async def test_created_scan_is_queued_and_references_the_current_attestation(
+async def test_created_scan_is_queued_in_the_project(
     client: AsyncClient, project_id: int, db_session: AsyncSession
 ) -> None:
-    scope = (await client.get(f"/api/v1/projects/{project_id}/scope")).json()
-
     response = await launch(client, project_id, targets=["8.8.8.4", "8.8.8.0/30", "8.8.8.2"])
 
     assert response.status_code == 201
     scan = response.json()
     assert (scan["state"], scan["phase"], scan["partial"]) == ("queued", None, False)
-    assert scan["attestation_id"] == scope["attestation_id"]
+    assert scan["project_id"] == project_id
     # Expanded, each address once, in order.
     assert scan["targets"] == ["8.8.8.0", "8.8.8.1", "8.8.8.2", "8.8.8.3", "8.8.8.4"]
     assert (scan["port_profile"], scan["port_count"]) == ("top-1000", 1000)
@@ -102,6 +100,7 @@ async def test_created_scan_is_queued_and_references_the_current_attestation(
     entry = await db_session.scalar(select(AuditEvent).where(AuditEvent.action == "scan.launch"))
     assert entry is not None
     assert (entry.actor, entry.object_type, entry.object_id) == ("analyst", "scan", str(scan["id"]))
+    assert entry.details["scope_entries"] == ["8.8.8.0/24"]
     assert entry.details["targets"] == 5
 
 

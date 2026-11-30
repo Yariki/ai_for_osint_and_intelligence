@@ -69,7 +69,6 @@ TABLES = [
     "rir_inetnum",
     "audit_event",
     "project",
-    "attestation",
     "scope_entry",
     "scan",
     "host",
@@ -147,34 +146,23 @@ class Plan:
         return share + (1 if project < rest else 0)
 
 
-async def _create_project(db: AsyncConnection, plan: Plan, project: int) -> tuple[int, int]:
-    """A project with its scope and its hosts. Returns the project and attestation ids."""
+async def _create_project(db: AsyncConnection, plan: Plan, project: int) -> int:
+    """Create a project with its scope and hosts and return its ID."""
     base = FIRST_ADDRESS + (project << 16)
     last = base + plan.networks(project) * TARGETS_PER_SCAN - 1
     project_id = await db.scalar(
         text("INSERT INTO project (name) VALUES (:name) RETURNING id"),
         {"name": f"Seeded project {project + 1:03d}"},
     )
-    attestation_id = await db.scalar(
-        text(
-            "INSERT INTO attestation (project_id, account_id) "
-            "VALUES (:project, (SELECT min(id) FROM account)) RETURNING id"
-        ),
-        {"project": project_id},
-    )
-    await db.execute(
-        text("UPDATE project SET current_attestation_id = :attestation WHERE id = :project"),
-        {"attestation": attestation_id, "project": project_id},
-    )
     await db.execute(
         text(
             "INSERT INTO scope_entry "
-            "(attestation_id, kind, original_text, start_address, end_address) "
-            "VALUES (:attestation, 'range', "
+            "(project_id, account_id, kind, original_text, start_address, end_address) "
+            "VALUES (:project, (SELECT min(id) FROM account), 'range', "
             "host('0.0.0.0'::inet + :first) || '-' || host('0.0.0.0'::inet + :last), "
             "'0.0.0.0'::inet + :first, '0.0.0.0'::inet + :last)"
         ),
-        {"attestation": attestation_id, "first": base, "last": last},
+        {"project": project_id, "first": base, "last": last},
     )
     await db.execute(
         text(
@@ -185,12 +173,12 @@ async def _create_project(db: AsyncConnection, plan: Plan, project: int) -> tupl
         ),
         {"first": base, "last": last},
     )
-    assert project_id is not None and attestation_id is not None
-    return project_id, attestation_id
+    assert project_id is not None
+    return project_id
 
 
 async def _create_scans(
-    db: AsyncConnection, plan: Plan, project: int, project_id: int, attestation_id: int,
+    db: AsyncConnection, plan: Plan, project: int, project_id: int,
     first_scan: int, count: int,
 ) -> None:  # fmt: skip
     """``count`` completed scans of one project, with everything they observed.
@@ -201,7 +189,6 @@ async def _create_scans(
     base = FIRST_ADDRESS + (project << 16)
     parameters = {
         "project": project_id,
-        "attestation": attestation_id,
         "base": base,
         "networks": plan.networks(project),
         "first": first_scan,
@@ -213,11 +200,11 @@ async def _create_scans(
         text(
             """
             WITH created AS (
-                INSERT INTO scan (project_id, attestation_id, state, targets, probed_ports,
+                INSERT INTO scan (project_id, state, targets, probed_ports,
                                   parameters, technique_requested, technique_used, seed,
                                   counters, created_at, started_at, finished_at,
                                   vantage_point_id, dataset_versions)
-                SELECT :project, :attestation, 'completed',
+                SELECT :project, 'completed',
                        ARRAY(SELECT '0.0.0.0'::inet + (:base + (n % :networks) * 256 + a)
                              FROM generate_series(0, 255) AS a),
                        '{[1,1001)}', '{}', 'automatic', 'syn', n,
@@ -377,9 +364,7 @@ async def _create_reference(db: AsyncConnection, plan: Plan) -> None:
     )
 
 
-async def _create_extras(
-    db: AsyncConnection, plan: Plan, project: int, project_id: int, attestation_id: int
-) -> None:
+async def _create_extras(db: AsyncConnection, plan: Plan, project: int, project_id: int) -> None:
     """The traceroutes of a project with their hop snapshots; and, for the
     first SCHEDULES projects, a schedule whose runs are the scans of the
     project's first network, with a stored diff and an alert for each run
@@ -388,7 +373,6 @@ async def _create_extras(
     hops = (30 << 24) + (project << 12)
     values = {
         "project": project_id,
-        "attestation": attestation_id,
         "base": base,
         "hops": hops,
         "hop_count": HOPS,
@@ -399,10 +383,10 @@ async def _create_extras(
         text(
             """
             WITH created AS (
-                INSERT INTO traceroute_run (project_id, attestation_id, vantage_point_id, target,
+                INSERT INTO traceroute_run (project_id, vantage_point_id, target,
                                             method, parameters, state, reached, dispatched_at,
                                             finished_at)
-                SELECT :project, :attestation, (SELECT min(id) FROM vantage_point),
+                SELECT :project, (SELECT min(id) FROM vantage_point),
                        '0.0.0.0'::inet + (:base + 2 * (n % 128)),
                        (ARRAY['icmp', 'tcp', 'udp'])[1 + n % 3],
                        '{"port": null, "max_hops": 30, "probes_per_hop": 3, "timeout_ms": 1000}',
@@ -514,9 +498,7 @@ async def _create_extras(
     )
 
 
-async def _create_comparison_pair(
-    db: AsyncConnection, project_id: int, attestation_id: int
-) -> None:
+async def _create_comparison_pair(db: AsyncConnection, project_id: int) -> None:
     """The two scans of check 4.12, in the project's first /24 (see the module text)."""
     base = FIRST_ADDRESS
     for number, versions in enumerate(
@@ -525,11 +507,11 @@ async def _create_comparison_pair(
         scan_id = await db.scalar(
             text(
                 """
-                INSERT INTO scan (project_id, attestation_id, state, targets, probed_ports,
+                INSERT INTO scan (project_id, state, targets, probed_ports,
                                   parameters, technique_requested, technique_used, seed,
                                   dataset_versions, created_at, started_at, finished_at,
                                   vantage_point_id)
-                SELECT :project, :attestation, 'completed',
+                SELECT :project, 'completed',
                        ARRAY(SELECT '0.0.0.0'::inet + (:base + a) FROM generate_series(0, 255) a),
                        '{[1,1001)}',
                        '{"seeded": "comparison", "discovery": null, "port_profile": "top-1000"}',
@@ -544,7 +526,6 @@ async def _create_comparison_pair(
             ),
             {
                 "project": project_id,
-                "attestation": attestation_id,
                 "base": base,
                 "number": number,
                 "versions": versions,
@@ -633,14 +614,14 @@ async def seed(engine: AsyncEngine, plan: Plan, *, force: bool = False) -> dict[
     done = 0
     for project in range(plan.projects):
         async with engine.begin() as db:
-            project_id, attestation_id = await _create_project(db, plan, project)
+            project_id = await _create_project(db, plan, project)
         remaining = plan.scans_of(project)
         while remaining:
             count = min(SCANS_PER_BATCH, remaining)
             # One transaction per batch: an interrupted run leaves whole scans behind.
             async with engine.begin() as db:
                 await _create_scans(
-                    db, plan, project, project_id, attestation_id,
+                    db, plan, project, project_id,
                     plan.scans_of(project) - remaining, count,
                 )  # fmt: skip
             remaining -= count
@@ -650,8 +631,8 @@ async def seed(engine: AsyncEngine, plan: Plan, *, force: bool = False) -> dict[
             # The pair first: its scans are in the scheduled network of project 0, so
             # that project has runs to compare at every scale.
             if project == 0:
-                await _create_comparison_pair(db, project_id, attestation_id)
-            await _create_extras(db, plan, project, project_id, attestation_id)
+                await _create_comparison_pair(db, project_id)
+            await _create_extras(db, plan, project, project_id)
             # The copy the project-wide view reads, as the orchestrator keeps it.
             await project_view.refresh(db, project_id=project_id)
     print(file=sys.stderr)

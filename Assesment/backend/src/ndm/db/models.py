@@ -163,37 +163,25 @@ class Project(Base):
     state: Mapped[ProjectState] = mapped_column(
         _enum(ProjectState, "project_state"), server_default=ProjectState.ACTIVE.value
     )
-    # The attestation that holds the current scope; null until a scope is saved.
-    current_attestation_id: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("attestation.id", ondelete="SET NULL", use_alter=True)
-    )
     created_at: Mapped[datetime] = _created_at()
     # Set by deletion: the project is hidden at once and purged later (I3).
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class Attestation(Base):
-    """The analyst's confirmation for one version of a scope. Never updated."""
+class ScopeEntry(Base):
+    """A project range and the account that approved it."""
 
-    __tablename__ = "attestation"
+    __tablename__ = "scope_entry"
+    __table_args__ = (
+        UniqueConstraint("project_id", "original_text", name="uq_scope_entry_project_text"),
+    )
 
     id: Mapped[int] = _identity()
     project_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("project.id", ondelete="CASCADE"), index=True
+        BigInteger, ForeignKey("project.id", ondelete="CASCADE")
     )
     account_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("account.id"))
-    created_at: Mapped[datetime] = _created_at()
-
-
-class ScopeEntry(Base):
-    """One entry of an attested scope, with the text exactly as the analyst wrote it."""
-
-    __tablename__ = "scope_entry"
-
-    id: Mapped[int] = _identity()
-    attestation_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("attestation.id", ondelete="CASCADE"), index=True
-    )
+    approved_at: Mapped[datetime] = _created_at()
     kind: Mapped[ScopeEntryKind] = mapped_column(_enum(ScopeEntryKind, "scope_entry_kind"))
     original_text: Mapped[str] = mapped_column(Text)
     start_address: Mapped[IPv4Address] = mapped_column(Inet)
@@ -275,8 +263,6 @@ class Scan(Base):
     schedule_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("schedule.id", ondelete="SET NULL"), index=True
     )
-    # The scope the scan was validated against (FR-SCN-8).
-    attestation_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("attestation.id"))
     vantage_point_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("vantage_point.id"))
     state: Mapped[ScanState] = mapped_column(
         _enum(ScanState, "scan_state"), server_default=ScanState.QUEUED.value
@@ -554,8 +540,6 @@ class TracerouteRun(Base):
 
     id: Mapped[int] = _identity()
     project_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("project.id"))
-    # The scope the target was checked against.
-    attestation_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("attestation.id"))
     vantage_point_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("vantage_point.id"))
     target: Mapped[IPv4Address] = mapped_column(Inet)
     method: Mapped[str] = mapped_column(Text)

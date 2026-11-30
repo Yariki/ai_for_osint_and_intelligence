@@ -29,7 +29,6 @@ async def traced(db: AsyncSession, scan: Scan, target: IPv4Address, *hops: IPv4A
     """A finished traceroute to ``target`` through ``hops``, ending at the target."""
     run = TracerouteRun(
         project_id=scan.project_id,
-        attestation_id=scan.attestation_id,
         target=target,
         method="icmp",
         parameters={"port": None, "max_hops": 30, "probes_per_hop": 1, "timeout_ms": 1000},

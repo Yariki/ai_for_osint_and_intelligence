@@ -10,8 +10,10 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ndm.db.models import AuditEvent, Scan, TracerouteRun
+from ndm.db.models import AuditEvent, Scan, TracerouteRun, VantagePoint
+from ndm.orchestrator.traceroute import dispatch
 from tests.integration.api.test_datasets import RecordingPublisher
+from tests.integration.orchestrator.conftest import Outbox
 
 
 @pytest.fixture
@@ -92,3 +94,44 @@ async def test_a_target_inside_the_scope_is_accepted(
 
     assert response.status_code == 201
     assert entry is None
+
+
+async def test_separately_approved_ranges_are_project_local(
+    client: AsyncClient, published: list[Any], db_session: AsyncSession, outbox: Outbox
+) -> None:
+    async def project(name: str, ranges: list[str]) -> int:
+        created: int = (await client.post("/api/v1/projects", json={"name": name})).json()["id"]
+        for entry in ranges:
+            approval = await client.post(
+                f"/api/v1/projects/{created}/scope", json={"entries": [entry], "authorized": True}
+            )
+            assert approval.status_code == 200
+        return created
+
+    first = await project("Edge", ["8.8.8.0/24", "1.1.1.1"])
+    await project("Core", ["9.9.9.0/24"])
+    url = f"/api/v1/projects/{first}/traceroutes"
+    for target in ("8.8.8.1", "1.1.1.1"):
+        assert (await client.post(url, json={"target": target})).status_code == 201
+    rejected = await client.post(url, json={"target": "9.9.9.9"})
+    assert rejected.status_code == 422
+    assert rejected.json()["error"]["details"][0]["code"] == "out_of_scope"
+    assert len(published) == 2
+
+    vantage = VantagePoint(name="test")
+    db_session.add(vantage)
+    await db_session.commit()
+    await dispatch(
+        db_session,
+        outbox.publish_traceroute,
+        vantage=vantage,
+        ceiling=2,
+        never_scan=[],
+        allow_non_public=False,
+    )
+    assert [str(job.target) for job in outbox.traceroutes] == ["8.8.8.1", "1.1.1.1"]
+    for job in outbox.traceroutes:
+        assert [(str(low), str(high)) for low, high in job.scope] == [
+            ("8.8.8.0", "8.8.8.255"),
+            ("1.1.1.1", "1.1.1.1"),
+        ]

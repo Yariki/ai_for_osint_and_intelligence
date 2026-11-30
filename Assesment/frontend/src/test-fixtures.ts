@@ -18,7 +18,6 @@ export function scan(id: number, changes: Partial<Scan> = {}): Scan {
     port_profile: 'top-1000',
     port_count: 1000,
     parameters: {},
-    attestation_id: 3,
     vantage_point: null,
     created_at: '2026-11-15T10:00:00Z',
     started_at: null,

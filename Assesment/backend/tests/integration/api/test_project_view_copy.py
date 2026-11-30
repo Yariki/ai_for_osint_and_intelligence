@@ -90,7 +90,6 @@ async def test_the_copy_follows_every_write(
         targets=list(IPv4Network(LATER_NETWORK)),
         scope=SCOPE,
         project_id=project,
-        attestation_id=classified_scan.attestation_id,
     )
     await scanner_reports(enriching)
     await tick(enriching)

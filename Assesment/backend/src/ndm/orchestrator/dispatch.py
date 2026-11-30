@@ -30,8 +30,8 @@ from ndm.db.models import (
     Scan,
     ScanChunk,
     ScanState,
-    ScopeEntry,
 )
+from ndm.db.scope import project_scope
 from ndm.orchestrator.planning import ChunkSpec, ScanParameters
 from ndm.orchestrator.recording import finish_scan
 
@@ -48,20 +48,6 @@ def lease(spec: ChunkSpec, pps: int) -> timedelta:
     and three times its expected duration."""
     expected = timedelta(seconds=max(spec.probes, len(spec.targets)) / pps)
     return max(MIN_LEASE, 3 * expected)
-
-
-async def current_scope(db: AsyncSession, project: Project) -> list[scope_rules.ScopeEntry]:
-    if project.current_attestation_id is None:
-        return []
-    entries = await db.scalars(
-        select(ScopeEntry).where(ScopeEntry.attestation_id == project.current_attestation_id)
-    )
-    return [
-        scope_rules.ScopeEntry(
-            entry.kind.value, entry.original_text, entry.start_address, entry.end_address
-        )
-        for entry in entries
-    ]
 
 
 async def _scope_failure(
@@ -131,7 +117,7 @@ async def dispatch(
 
     # The scope as it is now, not as it was when the scan was created.
     project = await db.get(Project, scan.project_id, populate_existing=True)
-    scope = await current_scope(db, project) if project is not None else []
+    scope = await project_scope(db, project.id) if project is not None else []
     failure = await _scope_failure(project, scope, spec, never_scan, allow_non_public)
     if failure is not None:
         await finish_scan(db, scan, ScanState.FAILED, reason="scope_changed")
@@ -147,7 +133,6 @@ async def dispatch(
         await db.commit()
         return True
 
-    assert project is not None and project.current_attestation_id is not None
     chunk = Chunk(
         scan_id=scan.id,
         chunk_seq=spec.chunk_seq,
@@ -160,7 +145,6 @@ async def dispatch(
         timeout_ms=parameters.timeout_ms,
         retries=parameters.retries,
         seed=scan.seed,
-        attestation_id=project.current_attestation_id,
         scope=[(entry.start, entry.end) for entry in scope],
     )
     # Publish first, with confirmation. If the process dies before the commit

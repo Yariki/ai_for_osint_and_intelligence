@@ -86,7 +86,7 @@ async def test_a_due_schedule_creates_its_scan_within_one_tick(
     [scan] = await scheduled_scans(db_session, schedule)
     assert outcome.started == [scan.id]
     assert scan.state is ScanState.QUEUED
-    assert (scan.project_id, scan.attestation_id) == (project.project_id, project.attestation_id)
+    assert scan.project_id == project.project_id
     assert scan.targets == TARGETS
     expected_ports = ranges(frozenset(profile_ports(PortProfile.TOP_100)))
     assert scan.probed_ports == [Range(low, high + 1) for low, high in expected_ports]
@@ -150,6 +150,7 @@ async def test_the_actor_of_a_scheduled_launch_is_the_system(
     assert entry is not None
     assert (entry.actor, entry.object_type, entry.object_id) == ("system", "scan", str(scan.id))
     assert entry.details["schedule_id"] == schedule.id
+    assert entry.details["scope_entries"] == ["8.8.8.0-8.8.8.255"]
     assert entry.details["targets"] == len(TARGETS)
 
 

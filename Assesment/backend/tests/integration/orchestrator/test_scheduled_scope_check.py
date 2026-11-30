@@ -6,16 +6,14 @@ from datetime import UTC, datetime
 from ipaddress import IPv4Address
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ndm.core import scope as scope_rules
 from ndm.db.models import (
     Account,
     Alert,
-    Attestation,
     AuditEvent,
-    Project,
     Scan,
     Schedule,
     ScheduleRun,
@@ -31,23 +29,20 @@ PLANNED = datetime(2026, 11, 17, 2, 0, tzinfo=UTC)
 
 
 async def reduce_scope(db: AsyncSession, project_id: int, start: str, end: str) -> None:
-    """The analyst saves a new, smaller scope: a new attestation becomes current."""
+    """Replace the project entries with one smaller range."""
     account = await db.scalar(select(Account).limit(1))
     assert account is not None
-    attestation = Attestation(project_id=project_id, account_id=account.id)
-    db.add(attestation)
-    await db.flush()
+    await db.execute(delete(ScopeEntry).where(ScopeEntry.project_id == project_id))
     db.add(
         ScopeEntry(
-            attestation_id=attestation.id,
+            account_id=account.id,
+            project_id=project_id,
             kind=ScopeEntryKind.RANGE,
             original_text=f"{start}-{end}",
             start_address=IPv4Address(start),
             end_address=IPv4Address(end),
         )
     )
-    project = await db.get_one(Project, project_id)
-    project.current_attestation_id = attestation.id
     await db.commit()
 
 
@@ -149,9 +144,7 @@ async def test_a_run_inside_the_reduced_scope_still_starts(
 
     assert len(outcome.started) == 1
     scan = await db_session.get_one(Scan, outcome.started[0])
-    # The scan is made under the attestation that is current now.
-    project_row = await db_session.get_one(Project, project.project_id, populate_existing=True)
-    assert scan.attestation_id == project_row.current_attestation_id != project.attestation_id
+    assert scan.project_id == project.project_id
     assert await scans_of(db_session, schedule) == 1
 
 
@@ -180,8 +173,7 @@ async def test_a_project_without_a_scope_rejects_every_run(
 ) -> None:
     project = await project_scan(make_scan)
     schedule = await make_schedule(db_session, project, PLANNED)
-    row = await db_session.get_one(Project, project.project_id)
-    row.current_attestation_id = None
+    await db_session.execute(delete(ScopeEntry).where(ScopeEntry.project_id == project.project_id))
     await db_session.commit()
 
     outcome = await scheduler.run_due(

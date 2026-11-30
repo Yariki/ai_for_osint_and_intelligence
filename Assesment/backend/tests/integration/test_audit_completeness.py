@@ -3,7 +3,7 @@ leaves its audit entry with the actor of FR-AUD-2 (the account, or the
 system for scheduled and background actions).
 
 The list of FR-AUD-1: login and failed login; project creation, archival and
-deletion; every scope change with its attestation; scan launch, cancellation
+deletion; every scope change with its approval; scan launch, cancellation
 and deletion; schedule creation and change; traceroute execution;
 classification override; reference-dataset updates; and any scan or run
 rejected by a scope check.
@@ -49,7 +49,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {
     "project creation": [("project.create", USERNAME, "project")],
     "project archival": [("project.archive", USERNAME, "project")],
     "project deletion": [("project.delete", USERNAME, "project")],
-    "scope change with its attestation": [("scope.change", USERNAME, "project")],
+    "scope change with its approval": [("scope.change", USERNAME, "project")],
     "scan launch": [("scan.launch", USERNAME, "scan"), ("scan.launch", SYSTEM, "scan")],
     "scan cancellation": [("scan.cancel", USERNAME, "scan")],
     "scan deletion": [("scan.delete", USERNAME, "scan")],
@@ -189,12 +189,12 @@ async def test_every_action_of_fr_aud_1_leaves_its_entry(
     }
     assert {item: gaps for item, gaps in missing.items() if gaps} == {}
 
-    # Each entry names its object, and a scope change names its attestation.
+    # Each entry names its object, and a scope change names the approving account.
     for entry in found:
         if entry.action not in ("login", "login.failed"):
             assert entry.object_id, entry.action
     scope_changes = [e for e in found if e.action == "scope.change"]
     assert len(scope_changes) == 2
-    assert all(e.details.get("attestation_id") for e in scope_changes)
+    assert all(e.details.get("account_id") for e in scope_changes)
     by_scheduler = [e for e in found if e.actor == SYSTEM and e.action == "scan.rejected"]
     assert by_scheduler[0].details["point"] == "scheduler"

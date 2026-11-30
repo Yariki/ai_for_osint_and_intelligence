@@ -167,7 +167,6 @@ def discovery_chunk(scan_id: int = 7) -> Chunk:
         timeout_ms=1500,
         retries=1,
         seed=1,
-        attestation_id=1,
         scope=[(IPv4Address("8.8.8.0"), IPv4Address("8.8.8.15"))],
     )
 

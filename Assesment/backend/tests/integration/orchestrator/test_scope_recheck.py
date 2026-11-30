@@ -9,12 +9,12 @@ from ipaddress import IPv4Address
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ndm.core.scope import parse_never_scan
 from ndm.db.models import (
-    Attestation,
+    Account,
     AuditEvent,
     Project,
     ProjectState,
@@ -36,26 +36,21 @@ from tests.tools.stub_scanner import load_recorded_scan
 WORLD = load_recorded_scan().world
 
 
-async def replace_scope(db: AsyncSession, scan: Scan, entries: list[tuple[str, str]]) -> int:
-    """What saving a new scope does: a new attestation becomes the current one."""
-    project = await db.get_one(Project, scan.project_id, populate_existing=True)
-    old = await db.get_one(Attestation, scan.attestation_id)
-    attestation = Attestation(project_id=project.id, account_id=old.account_id)
-    db.add(attestation)
-    await db.flush()
+async def replace_scope(db: AsyncSession, scan: Scan, entries: list[tuple[str, str]]) -> None:
+    account_id = await db.scalar(select(Account.id).where(Account.username == "analyst"))
+    await db.execute(delete(ScopeEntry).where(ScopeEntry.project_id == scan.project_id))
     for low, high in entries:
         db.add(
             ScopeEntry(
-                attestation_id=attestation.id,
+                project_id=scan.project_id,
+                account_id=account_id,
                 kind=ScopeEntryKind.RANGE,
                 original_text=f"{low}-{high}",
                 start_address=IPv4Address(low),
                 end_address=IPv4Address(high),
             )
         )
-    project.current_attestation_id = attestation.id
     await db.commit()
-    return attestation.id
 
 
 async def discovery_done(
@@ -117,19 +112,16 @@ async def test_scope_change_that_still_covers_the_targets_lets_the_scan_go_on(
     make_scan: ScanFactory, orchestrator: Orchestrator, outbox: Outbox, db_session: AsyncSession
 ) -> None:
     scan = await discovery_done(make_scan, orchestrator, outbox)
-    attestation_id = await replace_scope(
-        db_session, scan, [("8.8.8.0", "8.8.8.127"), ("9.9.9.0", "9.9.9.255")]
-    )
+    await replace_scope(db_session, scan, [("8.8.8.0", "8.8.8.127"), ("9.9.9.0", "9.9.9.255")])
 
     await tick(orchestrator)
 
-    # The next chunk goes out, with the scope as it is now and its attestation.
+    # The next chunk goes out, with the scope as it is now.
     port_scan = outbox.chunks[1]
     assert [(str(low), str(high)) for low, high in port_scan.scope] == [
         ("8.8.8.0", "8.8.8.127"),
         ("9.9.9.0", "9.9.9.255"),
     ]
-    assert port_scan.attestation_id == attestation_id
     assert await rejections(db_session) == []
 
 

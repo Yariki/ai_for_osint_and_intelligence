@@ -81,7 +81,8 @@ class Chunk(ScanMessage):
     timeout_ms: int = Field(gt=0)
     retries: int = Field(ge=0)
     seed: int
-    attestation_id: int
+    # Accept work queued before project-owned scope entries were introduced.
+    attestation_id: int | None = Field(default=None, exclude=True)
     scope: list[tuple[IPv4Address, IPv4Address]]
     """The project scope as start and end addresses, both included."""
 
@@ -109,7 +110,8 @@ class TracerouteJob(Message):
     probes_per_hop: int = Field(ge=1, le=10)
     timeout_ms: int = Field(gt=0)
     pps: int = Field(gt=0)
-    attestation_id: int
+    # Accept work queued before project-owned scope entries were introduced.
+    attestation_id: int | None = Field(default=None, exclude=True)
     scope: list[tuple[IPv4Address, IPv4Address]]
 
 

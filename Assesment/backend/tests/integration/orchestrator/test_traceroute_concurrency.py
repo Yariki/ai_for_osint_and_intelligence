@@ -23,7 +23,6 @@ async def runs(db: AsyncSession, scan: Scan, count: int, **values: Any) -> list[
     created = [
         TracerouteRun(
             project_id=scan.project_id,
-            attestation_id=scan.attestation_id,
             target=IPv4Address(f"8.8.8.{10 + index}"),
             method=values.get("method", "icmp"),
             parameters=values.get("parameters", PARAMETERS),
@@ -113,7 +112,6 @@ async def test_the_job_carries_the_current_scope_and_the_parameters(
     )
     assert (job.port, job.max_hops, job.probes_per_hop, job.timeout_ms) == (443, 20, 2, 800)
     assert job.scope == [(IPv4Address("8.8.8.0"), IPv4Address("8.8.8.255"))]
-    assert job.attestation_id == scan.attestation_id
     run = await db_session.get_one(TracerouteRun, created.id, populate_existing=True)
     assert (run.attempts, run.vantage_point_id is not None, run.dispatched_at is not None) == (
         1,
@@ -140,7 +138,6 @@ async def test_a_target_that_left_the_scope_is_not_sent(
     scan = await make_scan(state=ScanState.COMPLETED, phase=None)
     run = TracerouteRun(
         project_id=scan.project_id,
-        attestation_id=scan.attestation_id,
         target=IPv4Address("9.9.9.9"),  # outside 8.8.8.0/24
         method="icmp",
         parameters=PARAMETERS,

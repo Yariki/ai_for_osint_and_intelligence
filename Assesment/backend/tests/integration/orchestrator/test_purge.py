@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from ndm.db.audit import record_audit
 from ndm.db.models import (
     Alert,
-    Attestation,
     AuditEvent,
     ChangeEvent,
     ClassificationResult,
@@ -78,7 +77,6 @@ async def completed_scan(db: AsyncSession, make_scan: ScanFactory) -> Scan:
     # A traceroute to it, with a hop that answered and was enriched.
     run = TracerouteRun(
         project_id=scan.project_id,
-        attestation_id=scan.attestation_id,
         target=address,
         method="icmp",
         parameters={},
@@ -290,7 +288,7 @@ async def test_deleted_project_is_removed_with_everything_it_owns(
     # Nothing of the project remains...
     assert await rows(db_session, Project, Project.id == project.id) == 0
     assert await rows(db_session, Scan, Scan.project_id == project.id) == 0
-    assert await rows(db_session, Attestation, Attestation.project_id == project.id) == 0
+    assert await rows(db_session, ScopeEntry, ScopeEntry.project_id == project.id) == 0
     assert await rows(db_session, ProjectHost, ProjectHost.project_id == project.id) == 0
     assert await rows(db_session, ScopeEntry) == 1
     for model in (HostObservation, PortObservation, EnrichmentSnapshot, ClassificationResult):

@@ -52,7 +52,6 @@ CHUNK = Chunk(
     timeout_ms=1500,
     retries=1,
     seed=91823,
-    attestation_id=31,
     scope=[(IPv4Address("198.51.100.0"), IPv4Address("198.51.100.255"))],
 )
 STATUS: dict[str, Any] = {
@@ -126,7 +125,6 @@ EXAMPLES: list[tuple[TypeAdapter[Any], BaseModel]] = [
             probes_per_hop=3,
             timeout_ms=1000,
             pps=50,
-            attestation_id=9,
             scope=[(IPv4Address("198.51.100.0"), IPv4Address("198.51.100.255"))],
         ),
     ),
@@ -220,7 +218,7 @@ def test_the_chunk_carries_the_scope_the_scanner_checks() -> None:
 
     assert body["scope"] == [["198.51.100.0", "198.51.100.255"]]
     assert body["targets"] == ["198.51.100.7", "198.51.100.23"]
-    assert body["attestation_id"] == 31
+    assert "attestation_id" not in body
     assert (body["phase"], body["technique"]) == ("port_scan", "syn")
 
 
@@ -286,7 +284,6 @@ def test_a_traceroute_job_is_not_a_chunk_and_holds_a_scope() -> None:
         probes_per_hop=3,
         timeout_ms=1000,
         pps=50,
-        attestation_id=9,
         scope=[(IPv4Address("198.51.100.0"), IPv4Address("198.51.100.255"))],
     )
     body = job.model_dump_json()

@@ -33,7 +33,7 @@ async def scan_of(
     """One more scan, in the project of ``after`` if given, run to its end."""
     outbox.chunks.clear()
     if after is not None:
-        values |= {"project_id": after.project_id, "attestation_id": after.attestation_id}
+        values |= {"project_id": after.project_id}
     scan = await make_scan(
         state=ScanState.QUEUED,
         targets=[IPv4Address(target) for target in targets],

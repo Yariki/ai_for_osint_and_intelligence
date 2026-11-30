@@ -53,9 +53,9 @@ from ndm.db.models import (
     Scan,
     ScanChunk,
     ScanState,
-    ScopeEntry,
     VantagePoint,
 )
+from ndm.db.scope import project_scope
 from ndm.orchestrator.planning import ScanParameters
 
 log = structlog.get_logger(__name__)
@@ -171,7 +171,6 @@ async def _scan_out(db: AsyncSession, scan: Scan) -> ScanOut:
         port_profile=scan.parameters.get("port_profile", "custom"),
         port_count=sum((span.upper or 0) - (span.lower or 0) for span in scan.probed_ports),
         parameters=scan.parameters,
-        attestation_id=scan.attestation_id,
         vantage_point=vantage_point,
         created_at=scan.created_at,
         started_at=scan.started_at,
@@ -262,17 +261,7 @@ async def create_scan(
 
     # The scope check. It fails closed: a project without a scope has no targets
     # that are in scope.
-    scope: list[scope_rules.ScopeEntry] = []
-    if project.current_attestation_id is not None:
-        stored = await db.scalars(
-            select(ScopeEntry).where(ScopeEntry.attestation_id == project.current_attestation_id)
-        )
-        scope = [
-            scope_rules.ScopeEntry(
-                entry.kind.value, entry.original_text, entry.start_address, entry.end_address
-            )
-            for entry in stored
-        ]
+    scope = await project_scope(db, project.id)
     rejected: list[tuple[int, scope_rules.ScopeError]] = []
     for index, entry in enumerate(entries):
         try:
@@ -310,8 +299,6 @@ async def create_scan(
                 for index, error in rejected
             ],
         )
-    # Every target is inside the scope, so the project has one.
-    assert project.current_attestation_id is not None
 
     # A forced SYN scan needs a scanner that can do it (FR-CFG-5).
     if body.technique == "syn":
@@ -340,7 +327,6 @@ async def create_scan(
     )
     scan = Scan(
         project_id=project.id,
-        attestation_id=project.current_attestation_id,
         targets=targets,
         probed_ports=to_ranges(body.ports()),
         parameters={**parameters.model_dump(mode="json"), "port_profile": body.port_profile},
@@ -359,9 +345,9 @@ async def create_scan(
         details={
             "project_id": project.id,
             "targets": len(targets),
+            "scope_entries": [entry.text for entry in scope],
             "port_profile": body.port_profile,
             "technique": body.technique,
-            "attestation_id": scan.attestation_id,
         },
     )
     result = await _scan_out(db, scan)

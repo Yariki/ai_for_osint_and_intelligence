@@ -1,6 +1,6 @@
 # Network Discovery Map — Operator Guide
 
-This guide is for the person who installs and runs Network Discovery Map on a host. It covers the product as of Phase 3: login over TLS, projects with attested scopes, the audit log, manual scans, the enrichment of discovered hosts with registration and location data shown on a map, traceroutes, and the classification of hosts by device type. Schedules, change history and alerts arrive in later phases, and this guide grows with each phase.
+This guide is for the person who installs and runs Network Discovery Map on a host. It covers the product as of Phase 3: login over TLS, projects with approved scope entries, the audit log, manual scans, the enrichment of discovered hosts with registration and location data shown on a map, traceroutes, and the classification of hosts by device type. Schedules, change history and alerts arrive in later phases, and this guide grows with each phase.
 
 ## 1. What you run
 
@@ -324,7 +324,7 @@ The browser loads tiles directly from the provider. The analyst's workstation, n
 From the detail of a host, **Trace route** traces the path to it by ICMP (the default), by TCP to a port (by default an open port the latest scan found), or by UDP. The hops appear one by one while the trace runs, and the path is drawn on the map through the hops that have a location; where it skips a silent or unlocated hop, the line is dashed.
 
 - **Scope.** The target must be inside the project scope, public, and not on the never-scan list. This is checked when the traceroute is started, again before it is sent to the scanner, and a third time by the scanner. A refusal is in the audit log, and so is every traceroute that runs.
-- **Hops are never probed.** Probes go to the target only. A router on the way is seen through the ICMP message it sends back, and nothing is sent to it. To scan a router, add its address to the scope with a new attestation and scan it like any target.
+- **Hops are never probed.** Probes go to the target only. A router on the way is seen through the ICMP message it sends back, and nothing is sent to it. To scan a router, approve its address as a project scope entry and scan it like any target.
 - **Hops are recorded and enriched.** Every address that answers goes into the host table. A public one is enriched like a scanned host, reverse DNS included (section 11). A private or carrier-grade NAT address is stored and marked unlocatable; it is not enriched and its name is not looked up.
 - **Rate.** Each traceroute sends at most 50 probes per second, and its probes count against `NDM_GLOBAL_RATE_PPS` like those of scans.
 - **Privileges.** Traceroute needs the scanner's raw sockets (section 4). Without them the scanner refuses traceroutes, and the run shows `rejected: no_raw_sockets`.
@@ -358,7 +358,7 @@ Before every run the scheduler checks the targets against the project scope as i
 - an alert "the run was rejected and the schedule flagged", naming the targets;
 - an audit entry `scan.rejected` with the actor `system` and the point `scheduler`.
 
-A flagged schedule does not run again until it is saved again. Edit it, narrow the targets or widen the scope with a new attestation, and save: the flag is cleared, the next run is counted from then, and the change is in the audit log. A schedule is also flagged `invalid_parameters` if its stored parameters can no longer be read after an update; saving it again fixes that too.
+A flagged schedule does not run again until it is saved again. Edit it, narrow the targets or approve the additional ranges in the project scope, and save: the flag is cleared, the next run is counted from then, and the change is in the audit log. A schedule is also flagged `invalid_parameters` if its stored parameters can no longer be read after an update; saving it again fixes that too.
 
 ### Comparison and automatic diffs
 
@@ -396,11 +396,13 @@ docker compose up -d --build
 
 The `migrate` service applies new migrations before the API and the orchestrator start. If a migration fails, they do not start; `docker compose logs migrate` shows why. A scan that is running during an update continues afterwards.
 
+Migration `0008` copies each project’s last active scope into individual entries with their approving account and timestamp. Earlier saves stay in the audit log. To use a previously removed range, approve it again in the project editor. Restoring a pre-upgrade backup is the rollback path for a database containing scopes, scans, or traceroutes.
+
 The update to Phase 2 adds the PostGIS extension to the database if it is not there yet; the pinned database image has it. The updates to Phases 3 and 4 change no existing data.
 
 ## 16. Backup and restore
 
-Everything the analysts produced is in the database: projects, scopes and attestations, scans and what they found, schedules, alerts and the audit log. The reference datasets are not: the orchestrator downloads them again. Back up the database, and keep a copy of `.env` in a safe place apart from it: it holds the passwords.
+Everything the analysts produced is in the database: projects, scope approvals, scans and what they found, schedules, alerts and the audit log. The reference datasets are not: the orchestrator downloads them again. Back up the database, and keep a copy of `.env` in a safe place apart from it: it holds the passwords.
 
 ### Back up
 
@@ -466,9 +468,9 @@ On the host that is to hold the data, a new one or the same one after a loss:
 
 Scans leave from this host's own public address. The owners of the targets, their providers and automated systems see that address, and some of them report it to your provider's abuse contact, **even when the scan was authorized**. Expect occasional reports; they are part of running a scanner.
 
-- **Keep the evidence.** For every scan the audit log has who launched it, when, its targets, and the attestation of the scope it ran under; the project's scope history has the authorization text. A report names an address and a time: find the scan in the audit log and answer with the authorization.
+- **Keep the evidence.** The scan launch audit entry records who launched the scan, when, and which scope entries covered its targets. The project’s scope history records approval changes. A report names an address and a time: find the scan in the audit log and answer with the authorization.
 - **Make the source identifiable.** A reverse-DNS name and a web page on the scanning address that say who scans and how to reach you turn many reports into a mail instead of a complaint.
-- **Stop scanning a complainant at once.** Add the address or network to `NDM_NEVER_SCAN` and restart; it is refused in every project from then on, by the API, the orchestrator and the scanner each. Remove it from the project scopes as well, with a new attestation.
+- **Stop scanning a complainant at once.** Add the address or network to `NDM_NEVER_SCAN` and restart; it is refused in every project from then on, by the API, the orchestrator and the scanner each. Remove it from the project scopes and save the change.
 - **Keep the rate low.** `NDM_GLOBAL_RATE_PPS` limits the probes of all scans together. Lower rates draw fewer automated reports.
 - Tell your provider before the first scans. Some providers forbid scanning in their terms; reading them is the operator's job, not the application's.
 

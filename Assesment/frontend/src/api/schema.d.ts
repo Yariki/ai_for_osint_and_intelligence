@@ -461,15 +461,19 @@ export interface paths {
         };
         /**
          * Get Scope
-         * @description The current scope with its attestation.
+         * @description All approved scope entries in the project.
          */
         get: operations["get_scope_api_v1_projects__project_id__scope_get"];
         /**
          * Replace Scope
-         * @description Replace the scope. Each save is a new attestation; earlier ones are never changed.
+         * @description Set the complete project scope. Omitted entries are removed.
          */
         put: operations["replace_scope_api_v1_projects__project_id__scope_put"];
-        post?: never;
+        /**
+         * Add Scope Entries
+         * @description Approve additional entries for this project.
+         */
+        post: operations["add_scope_entries_api_v1_projects__project_id__scope_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -485,7 +489,7 @@ export interface paths {
         };
         /**
          * Scope History
-         * @description Every attested version of the scope, newest first.
+         * @description Scope changes from the project audit log, newest first.
          */
         get: operations["scope_history_api_v1_projects__project_id__scope_history_get"];
         put?: never;
@@ -1562,10 +1566,10 @@ export interface components {
             /** Total */
             total: number;
         };
-        /** Page[ScopeOut] */
-        Page_ScopeOut_: {
+        /** Page[ScopeChangeOut] */
+        Page_ScopeChangeOut_: {
             /** Items */
-            items: components["schemas"]["ScopeOut"][];
+            items: components["schemas"]["ScopeChangeOut"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -1738,8 +1742,6 @@ export interface components {
         };
         /** ScanOut */
         ScanOut: {
-            /** Attestation Id */
-            attestation_id: number;
             /** Cancel Requested */
             cancel_requested: boolean;
             /** Chunks Done */
@@ -1956,6 +1958,20 @@ export interface components {
             /** Scan State */
             scan_state: string | null;
         };
+        /** ScopeChangeOut */
+        ScopeChangeOut: {
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+            /** Changed By */
+            changed_by: string;
+            /** Entries */
+            entries: string[];
+            /** Id */
+            id: number;
+        };
         /**
          * ScopeEntryKind
          * @enum {string}
@@ -1963,30 +1979,34 @@ export interface components {
         ScopeEntryKind: "address" | "cidr" | "range";
         /** ScopeEntryOut */
         ScopeEntryOut: {
+            /** Account Id */
+            account_id: number;
+            /**
+             * Approved At
+             * Format: date-time
+             */
+            approved_at: string;
+            /** Approved By */
+            approved_by: string;
             /** End */
             end: string;
+            /** Id */
+            id: number;
             kind: components["schemas"]["ScopeEntryKind"];
+            /** Project Id */
+            project_id: number;
             /** Start */
             start: string;
             /** Text */
             text: string;
         };
-        /**
-         * ScopeOut
-         * @description One attested version of a scope. All fields are null or empty before the first save.
-         */
+        /** ScopeOut */
         ScopeOut: {
-            /** Attestation Id */
-            attestation_id: number | null;
-            /** Attested At */
-            attested_at: string | null;
-            /** Attested By */
-            attested_by: string | null;
             /** Entries */
             entries: components["schemas"]["ScopeEntryOut"][];
         };
-        /** ScopeReplace */
-        ScopeReplace: {
+        /** ScopeUpdate */
+        ScopeUpdate: {
             /**
              * Authorized
              * @default false
@@ -3455,7 +3475,51 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ScopeReplace"];
+                "application/json": components["schemas"]["ScopeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_scope_entries_api_v1_projects__project_id__scope_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopeUpdate"];
             };
         };
         responses: {
@@ -3508,7 +3572,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_ScopeOut_"];
+                    "application/json": components["schemas"]["Page_ScopeChangeOut_"];
                 };
             };
             /** @description Unauthorized */

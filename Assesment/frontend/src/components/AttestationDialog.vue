@@ -39,7 +39,7 @@ function confirm(): void {
           hide-details
         />
         <p class="text-caption">
-          The confirmation is stored with this exact scope, your account and the time.
+          Each new entry records your account and the approval time.
         </p>
       </v-card-text>
       <v-card-actions>

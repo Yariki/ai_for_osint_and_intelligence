@@ -86,7 +86,6 @@ async def run(
     scan = await make_scan(state=ScanState.COMPLETED, phase=None)
     created = TracerouteRun(
         project_id=scan.project_id,
-        attestation_id=scan.attestation_id,
         target=TARGET,
         method="icmp",
         parameters={"port": None, "max_hops": 30, "probes_per_hop": 2, "timeout_ms": 1000},

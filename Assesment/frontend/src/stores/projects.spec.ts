@@ -17,10 +17,10 @@ function project(id: number, changes: Partial<Project> = {}): Project {
 }
 
 const SCOPE = {
-  attestation_id: 7,
-  attested_at: '2026-11-15T10:05:00Z',
-  attested_by: 'analyst',
-  entries: [{ kind: 'cidr', text: '8.8.8.0/24', start: '8.8.8.0', end: '8.8.8.255' }],
+  entries: [{
+    id: 7, project_id: 1, account_id: 1, approved_at: '2026-11-15T10:05:00Z', approved_by: 'analyst',
+    kind: 'cidr', text: '8.8.8.0/24', start: '8.8.8.0', end: '8.8.8.255',
+  }],
 }
 
 beforeEach(() => {
@@ -102,14 +102,14 @@ test('saveScope sends the entries as typed, with the attestation', async () => {
 
   // No trimming and no rewriting: the server decides what is valid.
   expect(calls[0]?.body).toEqual({ entries: [' 8.8.8.0/24', '08.8.8.8'], authorized: true })
-  expect(scope.attestation_id).toBe(7)
+  expect(scope.entries[0]?.id).toBe(7)
 })
 
 test('saveScope sends nothing without the attestation', async () => {
   const calls = stubApi({ 'PUT /projects/1/scope': { body: SCOPE } })
   const store = useProjectsStore()
 
-  await expect(store.saveScope(1, ['8.8.8.0/24'], false)).rejects.toThrow(/attestation/)
+  await expect(store.saveScope(1, ['8.8.8.0/24'], false)).rejects.toThrow(/authorization/)
 
   expect(calls).toEqual([])
 })
@@ -131,14 +131,15 @@ test('a rejected scope carries the rejection of each entry', async () => {
 })
 
 test('scope and history are read from the project', async () => {
+  const change = { id: 7, changed_at: '2026-11-15T10:05:00Z', changed_by: 'analyst', entries: ['8.8.8.0/24'] }
   stubApi({
     'GET /projects/1/scope': { body: SCOPE },
     'GET /projects/1/scope/history': {
-      body: { items: [SCOPE, { ...SCOPE, attestation_id: 6 }], total: 2, limit: 200, offset: 0 },
+      body: { items: [change, { ...change, id: 6 }], total: 2, limit: 200, offset: 0 },
     },
   })
   const store = useProjectsStore()
 
   expect((await store.fetchScope(1)).entries[0]?.text).toBe('8.8.8.0/24')
-  expect((await store.fetchScopeHistory(1)).map((item) => item.attestation_id)).toEqual([7, 6])
+  expect((await store.fetchScopeHistory(1)).map((item) => item.id)).toEqual([7, 6])
 })

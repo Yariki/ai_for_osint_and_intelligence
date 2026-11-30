@@ -32,6 +32,11 @@ class ProjectOut(BaseModel):
 
 
 class ScopeEntryOut(BaseModel):
+    id: int
+    project_id: int
+    account_id: int
+    approved_by: str
+    approved_at: datetime
     kind: ScopeEntryKind
     text: str
     """The entry exactly as it was entered."""
@@ -40,15 +45,17 @@ class ScopeEntryOut(BaseModel):
 
 
 class ScopeOut(BaseModel):
-    """One attested version of a scope. All fields are null or empty before the first save."""
-
-    attestation_id: int | None
-    attested_at: datetime | None
-    attested_by: str | None
     entries: list[ScopeEntryOut]
 
 
-class ScopeReplace(BaseModel):
+class ScopeChangeOut(BaseModel):
+    id: int
+    changed_at: datetime
+    changed_by: str
+    entries: list[str]
+
+
+class ScopeUpdate(BaseModel):
     # One entry per string: an address, a CIDR block or a start-end range.
     entries: list[Annotated[str, StringConstraints(max_length=64)]] = Field(max_length=10_000)
     authorized: bool = False

@@ -33,7 +33,6 @@ async def later_scan(
         targets=list(IPv4Network(LATER_NETWORK)),
         scope=SCOPE,
         project_id=first.project_id,
-        attestation_id=first.attestation_id,
     )
     await scanner_reports(orchestrator)
     await run_to_end(orchestrator, outbox, LATER_WORLD)

@@ -82,7 +82,7 @@ async def test_small_plan_writes_the_rows_it_reports(owner_engine: AsyncEngine) 
     # The hosts that answered, the pair, and the 20 hops of each project's traceroute.
     assert reported["enrichment_snapshot"] == 8 * 128 + PAIR_HOSTS + 3 * 20
     assert reported["classification_result"] == 8 * 128 + PAIR_HOSTS
-    assert reported["attestation"] == reported["scope_entry"] == 3
+    assert reported["scope_entry"] == 3
     # Project 1 has 3 scans of 3 networks, the others 3 and 2: 8 networks, 256 addresses each.
     assert reported["project_host"] == 8 * 256
     # Every second address answers, and every address of the pair's network.
@@ -127,7 +127,7 @@ async def test_small_plan_writes_the_rows_it_reports(owner_engine: AsyncEngine) 
     [(unscoped,)] = await counts(
         owner_engine,
         "SELECT count(*) FROM project_host h WHERE NOT EXISTS (SELECT 1 FROM scope_entry e "
-        "JOIN attestation a ON a.id = e.attestation_id WHERE a.project_id = h.project_id "
+        "WHERE e.project_id = h.project_id "
         "AND h.address BETWEEN e.start_address AND e.end_address)",
     )
     assert unscoped == 0

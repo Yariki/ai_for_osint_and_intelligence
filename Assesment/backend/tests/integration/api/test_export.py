@@ -295,7 +295,6 @@ async def run(client: AsyncClient, db_session: AsyncSession, enriched_scan: Scan
     assert vantage is not None
     created = TracerouteRun(
         project_id=enriched_scan.project_id,
-        attestation_id=enriched_scan.attestation_id,
         vantage_point_id=vantage.id,
         target=IPv4Address("8.8.8.8"),
         method="icmp",

@@ -214,8 +214,9 @@ def validate_scope(
     never_scan: Sequence[ScopeEntry],
     ceiling: int,
     allow_non_public: bool,
+    existing: Sequence[ScopeEntry] = (),
 ) -> list[ScopeEntry]:
-    """Parse and check a whole project scope.
+    """Check the submitted entries and enforce the ceiling on their union with existing entries.
 
     Returns the entries in the order given. Raises ``ScopeRejected`` with one
     error per bad entry, and one more if the scope holds more than ``ceiling``
@@ -234,7 +235,7 @@ def validate_scope(
             entries.append(entry)
 
     if not errors:
-        total = count_addresses(entries)
+        total = count_addresses([*existing, *entries])
         if total > ceiling:
             errors.append(
                 ScopeError(

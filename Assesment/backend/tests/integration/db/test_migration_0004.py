@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from ndm.db.models import (
     Account,
-    Attestation,
     ClassificationResult,
     EnrichmentSnapshot,
     Project,
@@ -129,7 +128,7 @@ async def test_database_left_by_phase_2_migrates_forward_and_keeps_its_data(
 
 async def test_reverting_drops_the_snapshots_of_traceroute_runs(scratch_database: str) -> None:
     """They cannot exist without their runs; the snapshots of scans are kept."""
-    await asyncio.to_thread(run_alembic, scratch_database, "upgrade", "head")
+    await asyncio.to_thread(run_alembic, scratch_database, "upgrade", "0004")
     engine = create_async_engine(scratch_database, poolclass=pool.NullPool)
     try:
         async with engine.begin() as connection:
@@ -169,12 +168,9 @@ async def scan(db_session: AsyncSession) -> Scan:
     project = Project(name="Edge routers")
     db_session.add_all([account, project])
     await db_session.flush()
-    attestation = Attestation(project_id=project.id, account_id=account.id)
-    db_session.add(attestation)
-    await db_session.flush()
+
     scan = Scan(
         project_id=project.id,
-        attestation_id=attestation.id,
         targets=[IPv4Address("8.8.8.8")],
         probed_ports=[Range(80, 81)],
         parameters={},
@@ -189,7 +185,6 @@ async def scan(db_session: AsyncSession) -> Scan:
 async def run_for(db: AsyncSession, scan: Scan) -> TracerouteRun:
     run = TracerouteRun(
         project_id=scan.project_id,
-        attestation_id=scan.attestation_id,
         target=IPv4Address("8.8.8.8"),
         method="icmp",
         parameters={"max_hops": 30, "probes_per_hop": 3, "timeout_ms": 1000, "port": None},

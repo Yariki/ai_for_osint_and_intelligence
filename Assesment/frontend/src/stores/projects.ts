@@ -5,6 +5,7 @@ import { api, type Schemas } from '../api/client'
 
 export type Project = Schemas['ProjectOut']
 export type Scope = Schemas['ScopeOut']
+export type ScopeChange = Schemas['ScopeChangeOut']
 
 export const useProjectsStore = defineStore('projects', () => {
   const projects = ref<Project[]>([])
@@ -49,18 +50,17 @@ export const useProjectsStore = defineStore('projects', () => {
     return api.get<Scope>(`/projects/${id}/scope`)
   }
 
-  /**
-   * Replace the scope. `authorized` is the analyst's attestation; without it
-   * nothing is sent. The entries go to the server exactly as they were typed:
-   * the server alone decides what is valid.
-   */
-  async function saveScope(id: number, entries: string[], authorized: boolean): Promise<Scope> {
-    if (!authorized) throw new Error('The scope cannot be saved without the attestation.')
-    return api.put<Scope>(`/projects/${id}/scope`, { entries, authorized: true })
+  async function saveScope(
+    id: number, entries: string[], authorized: boolean, mode: 'add' | 'replace' = 'replace',
+  ): Promise<Scope> {
+    if (!authorized) throw new Error('Confirm authorization before saving the scope.')
+    const path = `/projects/${id}/scope`
+    const body = { entries, authorized }
+    return mode === 'add' ? api.post<Scope>(path, body) : api.put<Scope>(path, body)
   }
 
-  async function fetchScopeHistory(id: number): Promise<Scope[]> {
-    const page = await api.get<Schemas['Page_ScopeOut_']>(`/projects/${id}/scope/history`, {
+  async function fetchScopeHistory(id: number): Promise<ScopeChange[]> {
+    const page = await api.get<Schemas['Page_ScopeChangeOut_']>(`/projects/${id}/scope/history`, {
       limit: 200,
     })
     return page.items

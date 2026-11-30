@@ -48,7 +48,8 @@ async def test_migrations_apply_revert_and_apply_again(scratch_database: str) ->
     await asyncio.to_thread(run_alembic, scratch_database, "upgrade", "head")
     tables = await _tables(scratch_database)
     types_and_functions = await _enums_and_functions(scratch_database)
-    assert FOUNDATION_TABLES | {"alembic_version"} <= tables
+    assert FOUNDATION_TABLES - {"attestation"} | {"alembic_version"} <= tables
+    assert "attestation" not in tables
     assert {"project_state", "scope_entry_kind", "audit_event_reject_change"} <= types_and_functions
 
     # Reverting every migration leaves nothing behind.
@@ -105,15 +106,15 @@ async def test_application_role_can_use_the_tables(app_engine: AsyncEngine) -> N
         project_id = await connection.scalar(
             text("INSERT INTO project (name) VALUES ('p') RETURNING id")
         )
-        attestation_id = await connection.scalar(
-            text("INSERT INTO attestation (project_id, account_id) VALUES (:p, :a) RETURNING id"),
+        entry_id = await connection.scalar(
+            text(
+                "INSERT INTO scope_entry (project_id, account_id, kind, original_text, "
+                "start_address, end_address) VALUES (:p, :a, 'address', '8.8.8.8', "
+                "'8.8.8.8', '8.8.8.8') RETURNING id"
+            ),
             {"p": project_id, "a": account_id},
-        )
-        await connection.execute(
-            text("UPDATE project SET current_attestation_id = :a WHERE id = :p"),
-            {"p": project_id, "a": attestation_id},
         )
         state = await connection.scalar(text("SELECT state FROM project"))
 
-    assert (account_id, project_id, attestation_id) == (1, 1, 1)
+    assert (account_id, project_id, entry_id) == (1, 1, 1)
     assert state == "active"

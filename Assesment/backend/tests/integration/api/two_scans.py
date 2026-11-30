@@ -45,7 +45,7 @@ async def scan_of(
     """A scan run to its end; in the project of ``like`` if given."""
     outbox.chunks.clear()
     if like is not None:
-        values |= {"project_id": like.project_id, "attestation_id": like.attestation_id}
+        values |= {"project_id": like.project_id}
     scan = await make_scan(state=ScanState.QUEUED, **values)
     await scanner_reports(orchestrator)
     await run_to_end(orchestrator, outbox, world)

@@ -96,7 +96,6 @@ async def test_a_manual_scan_is_compared_with_the_latest_earlier_completed_scan(
         partial=True,
         chunks=0,
         project_id=first.project_id,
-        attestation_id=first.attestation_id,
     )
     third = await scan_of(orchestrator, outbox, make_scan, AFTER, like=first)
 

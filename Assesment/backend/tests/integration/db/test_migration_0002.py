@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 
 from ndm.db.models import (
     Account,
-    Attestation,
     AuditEvent,
     Host,
     HostObservation,
@@ -95,6 +94,7 @@ async def test_database_left_by_phase_1a_migrates_forward_and_keeps_its_data(
             await connection.execute(
                 text("INSERT INTO attestation (project_id, account_id) VALUES (1, 1)")
             )
+            await connection.execute(text("UPDATE project SET current_attestation_id = 1"))
             await connection.execute(
                 text(
                     "INSERT INTO scope_entry "
@@ -114,7 +114,7 @@ async def test_database_left_by_phase_1a_migrates_forward_and_keeps_its_data(
         async with engine.connect() as connection:
             counts = {
                 table: await connection.scalar(text(f"SELECT count(*) FROM {table}"))
-                for table in ["account", "project", "attestation", "scope_entry", "audit_event"]
+                for table in ["account", "project", "scope_entry", "audit_event"]
             }
             name = await connection.scalar(text("SELECT name FROM project"))
             # The protections on the audit log are as they were.
@@ -183,14 +183,10 @@ async def test_scan_data_round_trips_for_the_application_role(db_session: AsyncS
     vantage = VantagePoint(name="default", capabilities={"syn": True})
     db_session.add_all([account, project, vantage])
     await db_session.flush()
-    attestation = Attestation(project_id=project.id, account_id=account.id)
-    db_session.add(attestation)
-    await db_session.flush()
 
     targets = [IPv4Address("8.8.8.1"), IPv4Address("8.8.8.2")]
     scan = Scan(
         project_id=project.id,
-        attestation_id=attestation.id,
         vantage_point_id=vantage.id,
         targets=targets,
         probed_ports=[Range(22, 23), Range(80, 81), Range(8000, 8100)],

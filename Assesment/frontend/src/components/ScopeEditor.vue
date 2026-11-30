@@ -6,13 +6,13 @@
 // typed is sent as it is, and the server's rejection is shown on the entry
 // it concerns. Saving goes through the attestation dialog; until that is
 // confirmed nothing is sent.
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { ApiError } from '../api/client'
 import { type Scope, useProjectsStore } from '../stores/projects'
 import AttestationDialog from './AttestationDialog.vue'
 
-const props = defineProps<{ projectId: number; entries: string[]; readonly?: boolean }>()
+const props = defineProps<{ projectId: number; entries: Scope['entries']; readonly?: boolean }>()
 const emit = defineEmits<{ saved: [scope: Scope] }>()
 
 const store = useProjectsStore()
@@ -28,12 +28,16 @@ const busy = ref(false)
 watch(
   () => props.entries,
   (entries) => {
-    rows.value = [...entries]
+    rows.value = entries.map((entry) => entry.text)
     rowErrors.value = {}
     generalErrors.value = []
   },
   { immediate: true },
 )
+
+const approvals = computed(() => new Map(props.entries.map((entry) => [
+  entry.text, `Approved by ${entry.approved_by} on ${new Date(entry.approved_at).toLocaleString()}`,
+])))
 
 function addRow(): void {
   rows.value.push('')
@@ -49,14 +53,23 @@ async function save(): Promise<void> {
   busy.value = true
   rowErrors.value = {}
   generalErrors.value = []
+  const edited = rows.value.map((text, index) => ({ text, index }))
+  const remaining = new Set(rows.value)
+  const additions = edited.filter(({ text }) => !approvals.value.has(text))
+  const append = props.entries.every((entry) => remaining.has(entry.text))
+  const submitted = append ? additions : edited
   try {
-    emit('saved', await store.saveScope(props.projectId, [...rows.value], true))
+    const scope = await store.saveScope(
+      props.projectId, submitted.map((entry) => entry.text), true, append ? 'add' : 'replace',
+    )
+    emit('saved', scope)
   } catch (caught) {
     if (!(caught instanceof ApiError)) throw caught
     if (caught.details.length === 0) generalErrors.value.push(caught.message)
     for (const detail of caught.details) {
       const match = /^entries\.(\d+)$/.exec(detail.field ?? '')
-      if (match) rowErrors.value[Number(match[1])] = detail.message
+      const row = match && submitted[Number(match[1])]
+      if (row) rowErrors.value[row.index] = detail.message
       else generalErrors.value.push(detail.message)
     }
   } finally {
@@ -86,6 +99,8 @@ async function save(): Promise<void> {
         placeholder="203.0.114.7, 198.52.0.0/24 or 198.52.0.10-198.52.0.20"
         density="compact"
         :readonly="readonly"
+        :hint="approvals.get(rows[index] ?? '')"
+        persistent-hint
         :error-messages="rowErrors[index]"
       />
       <v-btn

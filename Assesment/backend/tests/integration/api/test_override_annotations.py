@@ -41,9 +41,7 @@ async def later_scan(
     orchestrator: Orchestrator, outbox: Outbox, make_scan: ScanFactory, first: Scan
 ) -> Scan:
     outbox.chunks.clear()
-    return await scan_to_end_in(
-        orchestrator, outbox, make_scan, first.project_id, first.attestation_id
-    )
+    return await scan_to_end_in(orchestrator, outbox, make_scan, first.project_id)
 
 
 async def scan_to_end_in(
@@ -51,7 +49,6 @@ async def scan_to_end_in(
     outbox: Outbox,
     make_scan: ScanFactory,
     project_id: int,
-    attestation_id: int,
 ) -> Scan:
     from tests.integration.orchestrator.conftest import run_to_end, scanner_reports
 
@@ -60,7 +57,6 @@ async def scan_to_end_in(
         targets=RECORDED.targets,
         scope=SCOPE,
         project_id=project_id,
-        attestation_id=attestation_id,
     )
     await scanner_reports(orchestrator)
     await run_to_end(orchestrator, outbox, RECORDED.world)

@@ -38,27 +38,15 @@ from ndm.db.models import (
     Project,
     ProjectHost,
     ProjectState,
-    ScopeEntry,
     TracerouteProbe,
     TracerouteResponder,
     TracerouteRun,
     VantagePoint,
 )
+from ndm.db.scope import project_scope
 
 log = structlog.get_logger(__name__)
 router = APIRouter(tags=["traceroutes"])
-
-
-async def _scope(db: AsyncSession, project: Project) -> list[scope_rules.ScopeEntry]:
-    if project.current_attestation_id is None:
-        return []
-    stored = await db.scalars(
-        select(ScopeEntry).where(ScopeEntry.attestation_id == project.current_attestation_id)
-    )
-    return [
-        scope_rules.ScopeEntry(e.kind.value, e.original_text, e.start_address, e.end_address)
-        for e in stored
-    ]
 
 
 async def _open_port(db: AsyncSession, project: Project, address: Any) -> int | None:
@@ -130,10 +118,11 @@ async def create_traceroute(
             [ErrorDetail(field="target", code=error.code, message=error.message)],
         ) from error
 
+    scope = await project_scope(db, project.id)
     try:
         scope_rules.check_target(
             target,
-            scope=await _scope(db, project),
+            scope=scope,
             never_scan=request.app.state.never_scan,
             allow_non_public=settings.allow_non_public_targets,
         )
@@ -154,7 +143,6 @@ async def create_traceroute(
             "The traceroute was not started.",
             [ErrorDetail(field="target", code=error.code, message=error.message)],
         ) from error
-    assert project.current_attestation_id is not None
 
     port = body.port
     if body.method == "tcp" and port is None:
@@ -179,7 +167,6 @@ async def create_traceroute(
 
     run = TracerouteRun(
         project_id=project.id,
-        attestation_id=project.current_attestation_id,
         target=target.start,
         method=body.method,
         parameters={
@@ -201,6 +188,7 @@ async def create_traceroute(
         details={
             "project_id": project.id,
             "target": str(run.target),
+            "scope_entries": [entry.text for entry in scope],
             "method": run.method,
             **run.parameters,
         },

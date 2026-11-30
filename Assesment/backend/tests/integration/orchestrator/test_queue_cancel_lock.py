@@ -103,9 +103,8 @@ async def test_chunk_carries_what_the_scanner_needs(
     assert (chunk.pps, chunk.timeout_ms, chunk.retries, chunk.seed) == (1000, 1500, 1, 91823)
     assert chunk.discovery is not None
     assert (chunk.discovery.icmp_echo, chunk.discovery.tcp_ports) == (True, [80, 443])
-    # The scope the scanner checks before it sends anything, with its attestation.
+    # The scope the scanner checks before it sends anything.
     assert [(str(low), str(high)) for low, high in chunk.scope] == [("8.8.8.0", "8.8.8.255")]
-    assert chunk.attestation_id == scan.attestation_id
 
 
 async def test_all_targets_are_port_scanned_when_asked(

@@ -36,9 +36,9 @@ from ndm.core.ports import PortProfile, parse_port_list, profile_ports
 from ndm.core.settings import Settings
 from ndm.db.audit import SYSTEM_ACTOR, record_audit
 from ndm.db.models import Project, ProjectState, Scan, Schedule, ScheduleRun
+from ndm.db.scope import project_scope
 from ndm.orchestrator import alerts
 from ndm.orchestrator.diff import ranges
-from ndm.orchestrator.dispatch import current_scope
 from ndm.orchestrator.lifecycle import NOT_FINAL
 from ndm.orchestrator.planning import ScanParameters
 from ndm.orchestrator.schedule_math import Recurrence, ScheduleError, next_run
@@ -135,7 +135,6 @@ def _scan(
     settings: Settings,
 ) -> Scan:
     """A queued scan with the schedule's targets and parameters."""
-    assert project.current_attestation_id is not None  # every target is in scope
     parameters = ScanParameters.model_validate(schedule.parameters)
     # The rate ceiling may have been lowered since the schedule was saved.
     parameters.pps = min(parameters.pps, settings.global_rate_pps)
@@ -149,7 +148,6 @@ def _scan(
     ports = ports_of(schedule.parameters)
     return Scan(
         project_id=project.id,
-        attestation_id=project.current_attestation_id,
         schedule_id=schedule.id,
         targets=targets,
         probed_ports=[Range(low, high + 1) for low, high in ranges(frozenset(ports))],
@@ -191,7 +189,7 @@ async def _run(
         )
     else:
         try:
-            scope = await current_scope(db, project)
+            scope = await project_scope(db, project.id)
             entries = check_targets(
                 schedule.targets, scope, never_scan, settings.allow_non_public_targets
             )
@@ -217,9 +215,9 @@ async def _run(
                     "project_id": project.id,
                     "schedule_id": schedule.id,
                     "targets": len(scan.targets),
+                    "scope_entries": [entry.text for entry in scope],
                     "port_profile": scan.parameters.get("port_profile"),
                     "technique": scan.technique_requested,
-                    "attestation_id": scan.attestation_id,
                 },
             )
 

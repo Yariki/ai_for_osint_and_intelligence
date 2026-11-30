@@ -141,7 +141,6 @@ class ScanOut(BaseModel):
     port_profile: str
     port_count: int
     parameters: dict[str, Any]
-    attestation_id: int
     vantage_point: str | None
     created_at: datetime
     started_at: datetime | None

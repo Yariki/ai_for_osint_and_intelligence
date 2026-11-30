@@ -55,7 +55,6 @@ def build_chunk(args: argparse.Namespace) -> Chunk:
         timeout_ms=args.timeout_ms,
         retries=args.retries,
         seed=1,
-        attestation_id=1,
         # The scope is the one address: the worker's own scope check still runs.
         scope=[(target, target)],
     )

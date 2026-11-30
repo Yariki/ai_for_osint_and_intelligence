@@ -34,7 +34,7 @@ from ndm.api.schemas.schedules import ScheduleIn, ScheduleOut, ScheduleRunOut
 from ndm.core.settings import Settings
 from ndm.db.audit import record_audit
 from ndm.db.models import Project, ProjectState, Scan, Schedule, ScheduleRun
-from ndm.orchestrator.dispatch import current_scope
+from ndm.db.scope import project_scope
 from ndm.orchestrator.schedule_math import Recurrence, ScheduleError, check, next_run
 from ndm.orchestrator.scheduler import Rejected, check_targets
 
@@ -85,7 +85,7 @@ async def _check_scope(
     try:
         check_targets(
             body.targets,
-            await current_scope(db, project),
+            await project_scope(db, project.id),
             request.app.state.never_scan,
             settings.allow_non_public_targets,
         )

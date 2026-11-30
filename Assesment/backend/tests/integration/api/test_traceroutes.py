@@ -70,6 +70,7 @@ async def test_a_run_is_created_audited_and_announced(
     assert (entry.actor, entry.object_id) == ("analyst", str(run["id"]))
     assert entry.details == {
         "project_id": enriched_scan.project_id,
+        "scope_entries": ["1.0.0.0-200.3.13.255"],
         "target": "8.8.8.8",
         "method": "icmp",
         "port": None,

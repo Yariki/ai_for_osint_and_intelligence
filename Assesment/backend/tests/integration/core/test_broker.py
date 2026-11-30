@@ -291,7 +291,6 @@ async def test_a_traceroute_job_reaches_the_traceroute_queue_only(
         probes_per_hop=3,
         timeout_ms=1000,
         pps=50,
-        attestation_id=1,
         scope=[(IPv4Address("8.8.8.0"), IPv4Address("8.8.8.255"))],
     )
 

@@ -204,7 +204,6 @@ async def test_every_dead_lettered_message_raises_an_alert(
     scan = await make_scan(state=ScanState.COMPLETED, phase=None)
     run = TracerouteRun(
         project_id=scan.project_id,
-        attestation_id=scan.attestation_id,
         target=IPv4Address("8.8.8.1"),
         method="icmp",
         parameters={"port": None, "max_hops": 30, "probes_per_hop": 2, "timeout_ms": 1000},

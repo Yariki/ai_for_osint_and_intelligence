@@ -8,10 +8,10 @@ import ScopeEditor from './ScopeEditor.vue'
 
 const SAVED: Reply = {
   body: {
-    attestation_id: 7,
-    attested_at: '2026-11-15T10:05:00Z',
-    attested_by: 'analyst',
-    entries: [{ kind: 'cidr', text: '8.8.8.0/24', start: '8.8.8.0', end: '8.8.8.255' }],
+    entries: [{
+      id: 7, project_id: 1, account_id: 1, approved_at: '2026-11-15T10:05:00Z', approved_by: 'analyst',
+      kind: 'cidr', text: '8.8.8.0/24', start: '8.8.8.0', end: '8.8.8.255',
+    }],
   },
 }
 
@@ -23,9 +23,15 @@ afterEach(() => {
 })
 
 function mountEditor(entries: string[], reply: Reply, readonly = false): Call[] {
-  const calls = stubApi({ 'PUT /projects/1/scope': reply })
+  const calls = stubApi({ 'POST /projects/1/scope': reply, 'PUT /projects/1/scope': reply })
   wrapper = mount(ScopeEditor, {
-    props: { projectId: 1, entries, readonly },
+    props: {
+      projectId: 1, readonly,
+      entries: entries.map((text, i) => ({
+        id: i + 1, project_id: 1, account_id: 1, approved_by: 'analyst', approved_at: '2026-11-15T10:05:00Z',
+        kind: 'address' as const, text, start: text, end: text,
+      })),
+    },
     global: { plugins: [createPinia(), vuetify] },
     attachTo: document.body,
   })
@@ -119,8 +125,21 @@ test('after the attestation is confirmed the scope is sent once, as typed', asyn
 
   expect(calls).toHaveLength(1)
   // No validation and no normalization here: spaces and the leading zero go to the server.
-  expect(calls[0]?.body).toEqual({ entries: ['8.8.8.0/24', ' 08.8.8.8 '], authorized: true })
+  expect(calls[0]?.key).toBe('POST /projects/1/scope')
+  expect(calls[0]?.body).toEqual({ entries: [' 08.8.8.8 '], authorized: true })
   expect(wrapper.emitted('saved')).toHaveLength(1)
+})
+
+test('removing the last range explicitly clears the project scope', async () => {
+  const calls = mountEditor(['8.8.8.0/24'], { body: { entries: [] } })
+  await click('[data-test="scope-remove"]')
+  await click('[data-test="scope-save"]')
+  await tickAttestation()
+  await click('[data-test="attest-confirm"]')
+
+  expect(calls[0]).toMatchObject({
+    key: 'PUT /projects/1/scope', body: { entries: [], authorized: true },
+  })
 })
 
 // --- The server's rejection is shown on the entry concerned ---
@@ -128,12 +147,16 @@ test('after the attestation is confirmed the scope is sent once, as typed', asyn
 test('a rejected private range is shown as an error on its entry', async () => {
   const message = "'192.168.1.0/24' is rejected: it overlaps the non-public range 192.168.0.0/16"
   mountEditor(
-    ['8.8.8.0/24', '192.168.1.0/24', '1.1.1.1'],
+    ['8.8.8.0/24'],
     errorReply(422, 'scope_rejected', 'The scope was not saved.', [
-      { field: 'entries.1', code: 'non_public', message },
+      { field: 'entries.0', code: 'non_public', message },
     ]),
   )
 
+  await click('[data-test="scope-add"]')
+  await type(1, '192.168.1.0/24')
+  await click('[data-test="scope-add"]')
+  await type(2, '1.1.1.1')
   await click('[data-test="scope-save"]')
   await tickAttestation()
   await click('[data-test="attest-confirm"]')

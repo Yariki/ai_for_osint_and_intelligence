@@ -7,7 +7,7 @@ step, so the change and the entry are one transaction.
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
-from sqlalchemy import func, insert, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ndm.api.deps import CurrentSessionDep, DbDep, SettingsDep
@@ -18,13 +18,15 @@ from ndm.api.schemas.projects import (
     ProjectCreate,
     ProjectOut,
     ProjectUpdate,
+    ScopeChangeOut,
     ScopeEntryOut,
     ScopeOut,
-    ScopeReplace,
+    ScopeUpdate,
 )
 from ndm.core import scope as scope_rules
 from ndm.db.audit import record_audit
-from ndm.db.models import Account, Attestation, Project, ProjectState, ScopeEntry, ScopeEntryKind
+from ndm.db.models import Account, AuditEvent, Project, ProjectState, ScopeEntry, ScopeEntryKind
+from ndm.db.scope import project_scope
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -158,49 +160,74 @@ async def delete_project(
 # --- Scope ---
 
 
-async def _scope_out(db: AsyncSession, attestation: Attestation) -> ScopeOut:
-    username = await db.scalar(select(Account.username).where(Account.id == attestation.account_id))
-    entries = await db.scalars(
-        select(ScopeEntry)
-        .where(ScopeEntry.attestation_id == attestation.id)
+async def _scope_out(db: AsyncSession, project_id: int) -> ScopeOut:
+    rows = await db.execute(
+        select(ScopeEntry, Account.username)
+        .join(Account, Account.id == ScopeEntry.account_id)
+        .where(ScopeEntry.project_id == project_id)
         .order_by(ScopeEntry.id)
     )
     return ScopeOut(
-        attestation_id=attestation.id,
-        attested_at=attestation.created_at,
-        attested_by=username,
         entries=[
             ScopeEntryOut(
+                id=entry.id,
+                project_id=entry.project_id,
+                account_id=entry.account_id,
+                approved_by=username,
+                approved_at=entry.approved_at,
                 kind=entry.kind,
                 text=entry.original_text,
                 start=str(entry.start_address),
                 end=str(entry.end_address),
             )
-            for entry in entries
-        ],
+            for entry, username in rows
+        ]
     )
 
 
 @router.get("/{project_id}/scope")
 async def get_scope(project_id: int, db: DbDep) -> ScopeOut:
-    """The current scope with its attestation."""
+    """All approved scope entries in the project."""
     project = await _get_project(db, project_id)
-    if project.current_attestation_id is None:
-        return ScopeOut(attestation_id=None, attested_at=None, attested_by=None, entries=[])
-    attestation = await db.get_one(Attestation, project.current_attestation_id)
-    return await _scope_out(db, attestation)
+    return await _scope_out(db, project.id)
 
 
-@router.put("/{project_id}/scope")
-async def replace_scope(
+@router.post("/{project_id}/scope")
+async def add_scope_entries(
     project_id: int,
-    body: ScopeReplace,
+    body: ScopeUpdate,
     request: Request,
     current: CurrentSessionDep,
     db: DbDep,
     settings: SettingsDep,
 ) -> ScopeOut:
-    """Replace the scope. Each save is a new attestation; earlier ones are never changed."""
+    """Approve additional entries for this project."""
+    return await _save_scope(project_id, body, request, current, db, settings, append=True)
+
+
+@router.put("/{project_id}/scope")
+async def replace_scope(
+    project_id: int,
+    body: ScopeUpdate,
+    request: Request,
+    current: CurrentSessionDep,
+    db: DbDep,
+    settings: SettingsDep,
+) -> ScopeOut:
+    """Set the complete project scope. Omitted entries are removed."""
+    return await _save_scope(project_id, body, request, current, db, settings, append=False)
+
+
+async def _save_scope(
+    project_id: int,
+    body: ScopeUpdate,
+    request: Request,
+    current: CurrentSessionDep,
+    db: DbDep,
+    settings: SettingsDep,
+    *,
+    append: bool,
+) -> ScopeOut:
     if not body.authorized:
         raise ApiError(
             422,
@@ -209,9 +236,11 @@ async def replace_scope(
         )
     project = await _get_project(db, project_id, for_write=True)
 
+    previous = await project_scope(db, project.id)
     try:
         entries = scope_rules.validate_scope(
             body.entries,
+            existing=previous if append else (),
             never_scan=request.app.state.never_scan,
             ceiling=settings.project_scope_ceiling,
             allow_non_public=settings.allow_non_public_targets,
@@ -231,55 +260,69 @@ async def replace_scope(
             ],
         ) from rejected
 
-    attestation = Attestation(project_id=project.id, account_id=current.account.id)
-    db.add(attestation)
-    await db.flush()
-    await db.refresh(attestation)
-    if entries:
-        # One statement for all entries, with no identifiers returned.
+    previous_texts = {entry.text for entry in previous}
+    requested = {entry.text: entry for entry in entries}
+    if not append and previous_texts.difference(requested):
         await db.execute(
-            insert(ScopeEntry),
-            [
-                {
-                    "attestation_id": attestation.id,
-                    "kind": ScopeEntryKind(entry.kind),
-                    "original_text": entry.text,
-                    "start_address": entry.start,
-                    "end_address": entry.end,
-                }
-                for entry in entries
-            ],
+            delete(ScopeEntry).where(
+                ScopeEntry.project_id == project.id,
+                ScopeEntry.original_text.not_in(list(requested)),
+            )
         )
-    project.current_attestation_id = attestation.id
+    added = [
+        {
+            "project_id": project.id,
+            "account_id": current.account.id,
+            "kind": ScopeEntryKind(entry.kind),
+            "original_text": entry.text,
+            "start_address": entry.start,
+            "end_address": entry.end,
+        }
+        for entry in requested.values()
+        if entry.text not in previous_texts
+    ]
+    if added:
+        await db.execute(insert(ScopeEntry), added)
+    result = await _scope_out(db, project.id)
     await record_audit(
         db,
         actor=current.account.username,
         action="scope.change",
         object_type="project",
         object_id=project.id,
-        details={"attestation_id": attestation.id, "entries": [entry.text for entry in entries]},
+        details={
+            "account_id": current.account.id,
+            "entries": [entry.text for entry in result.entries],
+        },
     )
-    await db.flush()
-    result = await _scope_out(db, attestation)
     await db.commit()
     return result
 
 
 @router.get("/{project_id}/scope/history")
-async def scope_history(project_id: int, db: DbDep, page: PageParamsDep) -> Page[ScopeOut]:
-    """Every attested version of the scope, newest first."""
+async def scope_history(project_id: int, db: DbDep, page: PageParamsDep) -> Page[ScopeChangeOut]:
+    """Scope changes from the project audit log, newest first."""
     project = await _get_project(db, project_id)
-    of_project = Attestation.project_id == project.id
-    total = await db.scalar(select(func.count()).select_from(Attestation).where(of_project))
-    attestations = await db.scalars(
-        select(Attestation)
-        .where(of_project)
-        .order_by(Attestation.id.desc())
+    filters = (
+        AuditEvent.action == "scope.change",
+        AuditEvent.object_type == "project",
+        AuditEvent.object_id == str(project.id),
+    )
+    total = await db.scalar(select(func.count()).select_from(AuditEvent).where(*filters))
+    events = await db.scalars(
+        select(AuditEvent)
+        .where(*filters)
+        .order_by(AuditEvent.id.desc())
         .limit(page.limit)
         .offset(page.offset)
     )
     return Page(
-        items=[await _scope_out(db, attestation) for attestation in attestations.all()],
+        items=[
+            ScopeChangeOut(
+                id=e.id, changed_at=e.occurred_at, changed_by=e.actor, entries=e.details["entries"]
+            )
+            for e in events
+        ],
         total=total or 0,
         limit=page.limit,
         offset=page.offset,

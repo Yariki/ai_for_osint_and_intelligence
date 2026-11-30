@@ -81,7 +81,6 @@ async def pair(
         [22, 80, 443, 3389, 8080],
         [80, 443],
         project_id=first.project_id,
-        attestation_id=first.attestation_id,
     )
     return first, second
 
@@ -129,7 +128,6 @@ async def test_addresses_targeted_by_one_scan_only_are_not_comparable(
         [80, 443],
         targets=[IPv4Address("8.8.8.1"), IPv4Address("8.8.8.9")],
         project_id=first.project_id,
-        attestation_id=first.attestation_id,
     )
 
     diff = await compute_diff(db_session, first.id, second.id)
