@@ -22,14 +22,14 @@ function times(rtts: Array<number | null>): string {
 </script>
 
 <template>
-  <div v-if="store.current" data-test="traceroute-hops">
+  <div v-if="store.current" class="d-flex flex-column flex-grow-1" data-test="traceroute-hops">
     <div class="d-flex align-center">
       <p class="text-caption mb-1" data-test="traceroute-state">{{ summary }}</p>
       <v-spacer />
       <ExportMenu :path="`/traceroutes/${store.current.id}`" />
     </div>
     <p v-if="store.current.hops.length === 0" class="text-caption">No hop yet.</p>
-    <v-table v-else density="compact">
+    <v-table v-else density="compact" class="flex-grow-1">
       <thead>
         <tr>
           <th>TTL</th>

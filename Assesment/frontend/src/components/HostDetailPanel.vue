@@ -520,7 +520,8 @@ const versions = computed(() =>
 }
 
 .host-detail__traceroute-hops :deep(.v-table) {
-  max-height: 240px;
+  /* Size the table from the panel's free space, independent of the hop count. */
+  contain: size;
 }
 
 .host-detail__heading {
