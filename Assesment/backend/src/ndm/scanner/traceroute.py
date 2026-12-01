@@ -115,6 +115,7 @@ class Traceroutes:
         probe, run = found
         rtt = (self._clock() - probe.sent_at) * 1000
         probe.reply = HopReply(probe=probe.index, address=address, rtt_ms=round(rtt, 3), kind=kind)
+        print(f"ICMP reply from {address} for {probe.index}")
         if address == probe.target:
             run.reached = True
 
